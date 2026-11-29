@@ -1,0 +1,191 @@
+{
+  "MSFT": {
+    "success": true,
+    "ticker": "MSFT",
+    "company_data": {
+      "symbol": "MSFT",
+      "name": "Microsoft Corporation",
+      "current_price": 428.5,
+      "market_cap": 3185000000000,
+      "pe_ratio": 35.2,
+      "forward_pe": 31.4,
+      "price_to_book": 12.1,
+      "dividend_yield": "0.71%"
+    },
+    "analysis": {
+      "recommendation": "BUY",
+      "rationale": "Microsoft combines durable enterprise cash flows with leadership in cloud and copilot-assisted productivity. Azure growth, Office 365 seat expansion, and GitHub/Copilot monetization support a premium multiple, while balance-sheet strength limits downside in a slower macro tape.",
+      "price_target": "$480.00",
+      "key_factors": [
+        "Azure revenue growth continues to outpace hyperscaler peers on a constant-currency basis",
+        "Copilot attach rates rising across Microsoft 365 commercial and GitHub developer seats",
+        "Gaming segment stabilizing after Activision integration with higher-margin content mix",
+        "Operating margin resilience despite AI infrastructure capex cycle",
+        "Net cash position and buybacks provide shareholder support"
+      ],
+      "risks": [
+        "Antitrust scrutiny of bundling Copilot with core productivity suites",
+        "Hyperscaler capex race may compress near-term cloud margins",
+        "FX headwinds for international revenue",
+        "Open-source and multi-cloud workloads reducing single-vendor lock-in"
+      ],
+      "rag_context": {
+        "macro_brief": "Rates have paused while AI capex remains elevated; enterprise software budgets are shifting from experimentation to measured rollout, favoring vendors with distribution and security credentials.",
+        "company_news": [
+          {
+            "title": "Microsoft expands Azure AI regions for regulated workloads",
+            "description": "New sovereign and healthcare-ready regions aim to capture delayed enterprise AI deployments that require data residency.",
+            "source": "Reuters",
+            "url": "https://www.reuters.com/technology/microsoft-azure-ai-regions-demo",
+            "published_at": "2026-11-20T14:00:00Z"
+          },
+          {
+            "title": "Copilot Studio adoption climbs among Fortune 500 IT departments",
+            "description": "Internal copilots built on Microsoft stack cited as faster path than bespoke LLM projects.",
+            "source": "Bloomberg",
+            "url": "https://www.bloomberg.com/news/articles/msft-copilot-studio-demo",
+            "published_at": "2026-11-18T09:30:00Z"
+          },
+          {
+            "title": "Xbox Game Pass price adjust reflects content cost normalization",
+            "description": "Management framed changes as aligning subscription value with first-party slate and Activision catalog.",
+            "source": "The Verge",
+            "url": "https://www.theverge.com/microsoft-game-pass-demo",
+            "published_at": "2026-11-15T16:20:00Z"
+          }
+        ],
+        "global_news": [
+          {
+            "title": "Fed minutes point to longer higher-for-longer bias",
+            "description": "Software multiples remain sensitive to duration risk; quality cash-flow names outperform in the cross-asset tape.",
+            "source": "Financial Times",
+            "url": "https://www.ft.com/fed-minutes-demo",
+            "published_at": "2026-11-22T11:00:00Z"
+          },
+          {
+            "title": "EU digital markets act enforcement shifts platform economics",
+            "description": "Bundling restrictions may affect default search and store policies for large platforms operating in Europe.",
+            "source": "Wall Street Journal",
+            "url": "https://www.wsj.com/dma-enforcement-demo",
+            "published_at": "2026-11-21T08:45:00Z"
+          },
+          {
+            "title": "Semiconductor supply normalizes as AI server demand stays strong",
+            "description": "Lead times improve but HBM and advanced packaging remain bottlenecks for GPU-heavy builds.",
+            "source": "CNBC",
+            "url": "https://www.cnbc.com/semi-supply-demo",
+            "published_at": "2026-11-19T13:15:00Z"
+          }
+        ],
+        "sources": [
+          {
+            "book": "The Intelligent Investor",
+            "chapter": "Chapter 20: Margin of Safety",
+            "page": "512",
+            "text_preview": "A margin of safety is achieved when securities are purchased at prices sufficiently below underlying value to absorb adverse developments. Enterprise software leaders with recurring revenue can still be mispriced when growth assumptions overshoot.",
+            "relevance_score": 0.91
+          },
+          {
+            "book": "Common Stocks and Uncommon Profits",
+            "chapter": "Chapter 3: What to Buy",
+            "page": "52",
+            "text_preview": "Look for companies with disciplined R&D that converts into products customers renew automatically—subscription platforms that deepen workflow lock-in exemplify this pattern.",
+            "relevance_score": 0.88
+          },
+          {
+            "book": "Security Analysis",
+            "chapter": "Part IV: Theory of Investment Value",
+            "page": "308",
+            "text_preview": "Earnings power should be judged through cycles, not single-quarter beats. Cloud infrastructure spending is cyclical even when secular demand for compute is not.",
+            "relevance_score": 0.86
+          },
+          {
+            "book": "One Up On Wall Street",
+            "chapter": "Chapter 13: Some Famous Numbers",
+            "page": "198",
+            "text_preview": "When a well-understood business trades at a multiple that already discounts flawless execution, upside depends on new profit pools—not modest estimate revisions.",
+            "relevance_score": 0.82
+          }
+        ]
+      }
+    },
+    "chart_data": "{\"data\":[{\"x\":[\"2026-05-28\",\"2026-06-28\",\"2026-07-28\",\"2026-08-28\",\"2026-09-28\",\"2026-10-28\",\"2026-11-28\"],\"y\":[402.1,415.3,421.8,409.2,418.6,425.4,428.5],\"type\":\"scatter\",\"mode\":\"lines\",\"name\":\"MSFT\",\"line\":{\"color\":\"#1e40af\",\"width\":2.5}}],\"layout\":{\"title\":\"Microsoft Corporation — 6 months\",\"xaxis\":{\"title\":\"Date\"},\"yaxis\":{\"title\":\"Price (USD)\"}}}",
+    "generated_at": "2026-11-28T20:00:00Z"
+  },
+  "AAPL": {
+    "success": true,
+    "ticker": "AAPL",
+    "company_data": {
+      "symbol": "AAPL",
+      "name": "Apple Inc.",
+      "current_price": 228.4,
+      "market_cap": 3520000000000,
+      "pe_ratio": 32.1,
+      "forward_pe": 28.9,
+      "price_to_book": 48.2,
+      "dividend_yield": "0.45%"
+    },
+    "analysis": {
+      "recommendation": "HOLD",
+      "rationale": "Services mix and installed-base monetization offset hardware cyclicality, but China demand and regulatory pressure on the App Store cap near-term rerating until on-device AI features drive a clearer upgrade cycle.",
+      "price_target": "$245.00",
+      "key_factors": [
+        "Record services gross margin with advertising and payments growth",
+        "iPhone ASP supported by Pro mix and trade-in programs",
+        "Apple silicon roadmap extends performance-per-watt lead",
+        "Capital return program remains among the largest in the market"
+      ],
+      "risks": [
+        "Greater China revenue volatility",
+        "EU and U.S. antitrust remedies on digital commerce fees",
+        "elongated replacement cycles without a compelling AI hardware hook"
+      ],
+      "rag_context": {
+        "macro_brief": "Consumer hardware faces promotional intensity into holiday season while services margins provide balance-sheet flexibility.",
+        "company_news": [
+          {
+            "title": "Apple Intelligence features roll out to additional English locales",
+            "description": "Phased on-device models aim to differentiate premium handsets without mandatory cloud spend.",
+            "source": "Apple Newsroom",
+            "url": "https://www.apple.com/newsroom/apple-intelligence-demo",
+            "published_at": "2026-11-21T10:00:00Z"
+          },
+          {
+            "title": "Supply chain diversifies with higher India assembly share",
+            "description": "Management reiterated multi-source manufacturing to reduce single-region concentration risk.",
+            "source": "Nikkei Asia",
+            "url": "https://asia.nikkei.com/apple-india-demo",
+            "published_at": "2026-11-19T07:30:00Z"
+          }
+        ],
+        "global_news": [
+          {
+            "title": "Dollar strength weighs on multinational tech earnings",
+            "description": "FX translation effects remain a headline risk for companies with majority non-U.S. sales.",
+            "source": "Reuters",
+            "url": "https://www.reuters.com/dollar-tech-demo",
+            "published_at": "2026-11-22T12:00:00Z"
+          }
+        ],
+        "sources": [
+          {
+            "book": "The Intelligent Investor",
+            "chapter": "Chapter 8: The Investor and Market Fluctuations",
+            "page": "203",
+            "text_preview": "Quality franchises can trade above appraisal for long stretches; discipline matters more at purchase than in daily quotes.",
+            "relevance_score": 0.9
+          },
+          {
+            "book": "Common Stocks and Uncommon Profits",
+            "chapter": "Chapter 15: The Final Word",
+            "page": "276",
+            "text_preview": "When a consumer brand dominates mindshare, research focus shifts to whether management protects ecosystem economics.",
+            "relevance_score": 0.84
+          }
+        ]
+      }
+    },
+    "chart_data": "{\"data\":[{\"x\":[\"2026-05-28\",\"2026-06-28\",\"2026-07-28\",\"2026-08-28\",\"2026-09-28\",\"2026-10-28\",\"2026-11-28\"],\"y\":[210.2,218.5,225.1,215.8,222.4,226.9,228.4],\"type\":\"scatter\",\"mode\":\"lines\",\"name\":\"AAPL\",\"line\":{\"color\":\"#1e40af\",\"width\":2.5}}],\"layout\":{\"title\":\"Apple Inc. — 6 months\",\"xaxis\":{\"title\":\"Date\"},\"yaxis\":{\"title\":\"Price (USD)\"}}}",
+    "generated_at": "2026-11-28T20:00:00Z"
+  }
+}

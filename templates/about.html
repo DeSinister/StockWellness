@@ -1,8 +1,10 @@
 {% extends "base.html" %}
 
-{% block title %}About - StockWellness{% endblock %}
+{% block title %}About — StockWellness{% endblock %}
+{% block body_class %}sw-page-about{% endblock %}
 
 {% block content %}
+<div class="sw-about">
 <!-- About Creator Section - NOW FIRST -->
 <section class="dark-section creator-section">
     <!-- Floating Elements -->
@@ -219,18 +221,16 @@ predictive modeling, and analytics. Published in top-tier venues (eg. WACV) with
         </div>
     </div>
 </section>
+</div>
 
 <style>
 /* Section Backgrounds */
 .dark-section {
-    background: linear-gradient(135deg, #667eea 0%, #764ba2 30%, #f093fb 100%);
+    background: linear-gradient(180deg, #1e293b 0%, #334155 100%);
     padding: 5rem 0;
     color: white;
     position: relative;
     overflow: hidden;
-    box-shadow: 
-        0 20px 40px rgba(102, 126, 234, 0.2),
-        0 10px 20px rgba(118, 75, 162, 0.1);
 }
 
 .dark-section::before {
@@ -979,7 +979,7 @@ predictive modeling, and analytics. Published in top-tier venues (eg. WACV) with
     font-weight: 500;
     color: #495057;
     transition: all 0.3s ease;
-    border-left: 4px solid #667eea;
+    border: 1px solid var(--gray-200, #dee2e6);
 }
 
 .book-item:hover {
@@ -996,7 +996,7 @@ predictive modeling, and analytics. Published in top-tier venues (eg. WACV) with
     font-weight: 500;
     color: #ecf0f1;
     transition: all 0.3s ease;
-    border-left: 4px solid #667eea;
+    border: 1px solid rgba(255, 255, 255, 0.25);
     backdrop-filter: blur(5px);
 }
 

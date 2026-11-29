@@ -1,10 +1,10 @@
 import json
 import boto3
 import numpy as np
-from sentence_transformers import SentenceTransformer
 import tempfile
 import os
 import shutil
+# Defer heavy imports to handler so Lambda init stays under ~10s (avoids init timeout / 502)
 from sklearn.metrics.pairwise import cosine_similarity
 
 # Global variables for caching
@@ -13,10 +13,11 @@ book_embeddings = None
 book_chunks = None
 
 def get_model():
-    """Load the sentence transformer model (cached globally)"""
+    """Load the sentence transformer model (cached globally). Import deferred to avoid init timeout."""
     global model
     if model is None:
         print("🤖 Loading sentence transformer model...")
+        from sentence_transformers import SentenceTransformer
         model = SentenceTransformer('all-mpnet-base-v2')
         print("✅ Model loaded and cached!")
     return model

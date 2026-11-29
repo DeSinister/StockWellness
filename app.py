@@ -11,6 +11,7 @@ from dotenv import load_dotenv
 from utils.stock_api import StockAPI
 from utils.news_api import NewsAPI
 from utils.cache import SimpleCache
+from utils.demo_fixtures import demo_enabled, get_demo_report, DEMO_TICKERS
 
 # Import LLMClient - use Lambda API for RAG
 from utils.llm_client_lambda_api import LambdaAPILLMClient as LLMClient
@@ -49,7 +50,15 @@ POPULAR_TICKERS = [
 def index():
     """Main page with stock analysis form"""
     try:
-        return render_template('index.html', popular_tickers=POPULAR_TICKERS)
+        preview = request.args.get('preview', '').upper().strip()
+        if preview and preview not in DEMO_TICKERS:
+            preview = ''
+        return render_template(
+            'index.html',
+            popular_tickers=POPULAR_TICKERS,
+            demo_ui=demo_enabled(),
+            preview_ticker=preview,
+        )
     except Exception as e:
         logger.error(f"Error rendering index page: {str(e)}")
         return f"Error rendering page: {str(e)}", 500
@@ -62,7 +71,13 @@ def analyze_stock():
         
         if not ticker:
             return jsonify({'error': 'Please provide a stock ticker symbol.'}), 400
-        
+
+        if demo_enabled():
+            demo = get_demo_report(ticker)
+            if demo:
+                logger.info("Returning demo fixture for %s (USE_DEMO_ANALYSIS / FLASK_DEBUG)", ticker)
+                return jsonify(demo)
+
         # Validate ticker
         if not stock_api.validate_ticker(ticker):
             return jsonify({'error': f'Invalid ticker symbol: {ticker}'}), 400
@@ -121,14 +136,18 @@ def analyze_stock():
             'ticker': ticker,
             'company_data': company_data,
             'price_data': price_data,
-            'news_articles': analysis.get('rag_context', {}).get('global_news', [])[:5],  # Global affairs news from RAG
+            'news_articles': (
+                analysis.get('rag_context', {}).get('company_news', [])[:3]
+                + analysis.get('rag_context', {}).get('global_news', [])[:5]
+            )[:8],
             'analysis': analysis,
             'chart_data': price_chart,  # Fixed: was 'price_chart', now 'chart_data'
             'generated_at': datetime.now().isoformat()
         }
         
-        # Cache the result for 1 hour
-        cache.set(cache_key, result, expiry_hours=1)
+        # Cache only when RAG API succeeded (avoid caching 502 / empty RAG so retries get a fresh call)
+        if not analysis.get('rag_api_failed'):
+            cache.set(cache_key, result, expiry_hours=1)
         
         logger.info(f"Successfully completed analysis for {ticker}")
         return jsonify(result)

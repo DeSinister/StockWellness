@@ -20,34 +20,62 @@ class NewsSummarizer:
                 logger.error(f"Failed to initialize Anthropic client: {str(e)}")
                 self.client = None
     
+    def summarize_investment_themes(
+        self,
+        global_articles: List[Dict[str, Any]],
+        company_articles: List[Dict[str, Any]] = None,
+        macro_brief: str = "",
+    ) -> str:
+        """Derive investment-literature search themes from global + company news."""
+        company_articles = company_articles or []
+        combined = global_articles + company_articles
+        if not combined and not macro_brief:
+            return "investment principles risk management diversification"
+
+        news_context = ""
+        if macro_brief:
+            news_context += f"Macro context:\n{macro_brief}\n\n"
+        if global_articles:
+            news_context += "Global / macro headlines:\n"
+            for i, article in enumerate(global_articles[:4], 1):
+                news_context += f"{i}. {article['title']}\n   {article.get('description', '')}\n"
+            news_context += "\n"
+        if company_articles:
+            news_context += "Company-specific headlines:\n"
+            for i, article in enumerate(company_articles[:4], 1):
+                news_context += f"{i}. {article['title']}\n   {article.get('description', '')}\n"
+            news_context += "\n"
+
+        return self._summarize_from_context(news_context, combined)
+
     def summarize_market_impact(self, news_articles: List[Dict[str, Any]]) -> str:
-        """Summarize how global news affects stock markets in generic terms"""
-        
+        """Summarize how global news affects stock markets in generic terms."""
         if not news_articles:
             return "stable market conditions defensive investing risk management"
-        
-        # Format news for analysis
         news_context = "Recent Global News:\n\n"
         for i, article in enumerate(news_articles[:5], 1):
             news_context += f"{i}. {article['title']}\n"
             news_context += f"   {article['description']}\n\n"
+        return self._summarize_from_context(news_context, news_articles)
+
+    def _summarize_from_context(self, news_context: str, articles_for_fallback: List[Dict[str, Any]]) -> str:
         
         if not self.client:
-            return self._get_fallback_summary(news_articles)
-        
+            return self._get_fallback_summary(articles_for_fallback)
+
         try:
             prompt = f"""
-Analyze the following global news and identify the general investment themes and market conditions they suggest. 
-Focus on broad investment patterns rather than specific companies.
+Analyze the following news (global macro and company-specific when present) and identify investment themes.
+Focus on patterns useful for equity analysis and for searching classic investment literature.
 
 {news_context}
 
 Provide a concise analysis in 2-3 sentences about:
-1. What general market conditions these events suggest (volatility, uncertainty, growth, etc.)
-2. What investment themes or principles would be most relevant (defensive strategies, growth opportunities, risk management, etc.)
-3. What economic factors investors should consider (inflation, supply chains, geopolitical risk, etc.)
+1. Market conditions suggested (volatility, rates, geopolitical risk, sector themes)
+2. Investment principles that apply (margin of safety, diversification, quality, etc.)
+3. Factors relevant to the company and broader market
 
-Return ONLY the key investment themes and patterns as a short summary suitable for searching investment literature.
+Return ONLY key investment themes as a short summary suitable for semantic book search.
 """
             
             response = self.client.messages.create(
@@ -69,7 +97,7 @@ Return ONLY the key investment themes and patterns as a short summary suitable f
             
         except Exception as e:
             logger.error(f"Error generating news summary: {e}")
-            return self._get_fallback_summary(news_articles)
+            return self._get_fallback_summary(articles_for_fallback)
     
     def _get_fallback_summary(self, news_articles: List[Dict[str, Any]]) -> str:
         """Provide fallback summary when LLM is not available"""

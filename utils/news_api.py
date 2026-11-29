@@ -1,149 +1,301 @@
-import requests
-import os
-from datetime import datetime, timedelta
 import logging
+import os
+from concurrent.futures import ThreadPoolExecutor
+from datetime import datetime, timedelta
+from typing import Dict, List, Optional, Tuple
+
+import requests
 
 logging.basicConfig(level=logging.INFO)
 logger = logging.getLogger(__name__)
 
+
 class NewsAPI:
     def __init__(self):
-        self.api_key = os.getenv('NEW_NEWS_API_KEY')  # Ensure this environment variable is set
-        self.base_url = "https://newsdata.io/api/1/news"
+        self.newsdata_key = (
+            os.getenv("NEW_NEWS_API_KEY")
+            or os.getenv("NEWS_API_KEY")
+            or ""
+        ).strip()
+        self.finnhub_key = os.getenv("FINNHUB_API_KEY", "").strip()
+        self.tavily_key = os.getenv("TAVILY_API_KEY", "").strip()
+        self.newsdata_url = "https://newsdata.io/api/1/news"
 
-        if not self.api_key:
-            logger.warning("NEWS_API_KEY not found in environment variables")
+        if not self.newsdata_key:
+            logger.warning("NewsData API key not configured (NEW_NEWS_API_KEY / NEWS_API_KEY)")
+        if not self.finnhub_key:
+            logger.warning("FINNHUB_API_KEY not configured")
+        if not self.tavily_key:
+            logger.warning("TAVILY_API_KEY not configured")
 
-    def get_global_affairs_news(self, topics=['Global Tension', 'Wars', 'Trading co-operations'], days=7, max_articles=15):
-        """Fetch news about global affairs that could affect markets"""
-        if not self.api_key:
-            logger.error("News API key not configured")
-            return self._get_demo_global_news(topics)
+    def fetch_news_bundle(
+        self, ticker: str, sector: str = "N/A", days: int = 14
+    ) -> Dict:
+        """Fetch company + global news in parallel. Global uses Tavily first, then NewsData."""
+        ticker = (ticker or "").upper().strip()
+        company_news: List[Dict] = []
+        global_news: List[Dict] = []
+        macro_brief = ""
+        global_source = "none"
 
+        with ThreadPoolExecutor(max_workers=2) as executor:
+            company_future = executor.submit(self.get_company_news, ticker, days)
+            global_future = executor.submit(self.get_global_market_context, sector)
+            try:
+                company_news = company_future.result(timeout=15)
+            except Exception as exc:
+                logger.error("Company news fetch failed: %s", exc)
+            try:
+                global_news, macro_brief, global_source = global_future.result(timeout=20)
+            except Exception as exc:
+                logger.error("Global news fetch failed: %s", exc)
+
+        return {
+            "company_news": company_news,
+            "global_news": global_news,
+            "macro_brief": macro_brief,
+            "global_source": global_source,
+        }
+
+    def get_company_news(self, ticker: str, days: int = 14, max_articles: int = 8) -> List[Dict]:
+        if not ticker or not self.finnhub_key:
+            return []
+
+        to_date = datetime.now().date()
+        from_date = (datetime.now() - timedelta(days=days)).date()
+        url = "https://finnhub.io/api/v1/company-news"
+        params = {
+            "symbol": ticker,
+            "from": from_date.isoformat(),
+            "to": to_date.isoformat(),
+            "token": self.finnhub_key,
+        }
         try:
-            # Calculate date range
-            to_date = datetime.now()
-            from_date = to_date - timedelta(days=days)
-            params = {
-                    "apikey": self.api_key,
-                    "q": "geopolitical tension OR international crisis OR diplomatic relations OR war OR conflict",
-                    "language": "en",
-                    "size": 8,
-                    "removeduplicate": 1,
-                    # "from_date": from_date,
-                    # "to_date": to_date,
-                    # "full_content": 1
-            }
-
-            logger.info(f"NewsData.io request: {self.base_url} with params: {params}")
-            response = requests.get(self.base_url, params=params, timeout=10)
+            response = requests.get(url, params=params, timeout=10)
             response.raise_for_status()
-
-            data = response.json()
-            logger.info(f"NewsData.io response status: {data.get('status')}, total results: {data.get('totalResults', 0)}")
-            if data.get('status') != 'success':  # NewsData.io returns "success"
-               logger.error(f"News API returned error: {data.get('message', 'Unknown error')}")
-               return self._get_demo_global_news(topics)
-
-            raw_articles = data.get('results', [])
-            logger.info(f"Raw articles found: {len(raw_articles)}")
+            raw = response.json()
+            if not isinstance(raw, list):
+                logger.error("Unexpected Finnhub payload: %s", str(raw)[:200])
+                return []
 
             articles = []
-            for i, article in enumerate(raw_articles):
-                logger.debug(f"Article {i}: title='{article.get('title', '')[:50]}...', has_desc={bool(article.get('description'))}")
+            for item in raw[: max_articles * 2]:
+                headline = item.get("headline") or ""
+                if not headline:
+                    continue
+                summary = item.get("summary") or ""
+                published = ""
+                ts = item.get("datetime")
+                if ts:
+                    try:
+                        published = datetime.utcfromtimestamp(ts).isoformat() + "Z"
+                    except (TypeError, ValueError, OSError):
+                        published = str(ts)
+                articles.append(
+                    {
+                        "title": headline,
+                        "description": (summary or "No summary available.")[:500],
+                        "url": item.get("url") or "",
+                        "source": item.get("source") or "Finnhub",
+                        "published_at": published,
+                        "category": item.get("category", "company"),
+                    }
+                )
+                if len(articles) >= max_articles:
+                    break
 
-                # More lenient filtering - just check if title exists
-                if (article.get('title') and
-                    article.get('link') and
-                    '[Removed]' not in article.get('title', '')):
-
-                    # Combine description and content for more detailed context
-                    description = article.get('description', 'No description available')
-                    content = article.get('content', '')
-
-                    # Create comprehensive details from both description and content
-                    full_details = description
-                    if content and content != description:
-                        # Remove [+xxx chars] indicators and combine
-                        content_clean = content.split('[+')[0].strip()
-                        if content_clean and len(content_clean) > len(description):
-                            full_details = f"{description} {content_clean}"
-
-                    articles.append({
-                        'title': article['title'],
-                        'description': full_details[:500] + '...' if len(full_details) > 500 else full_details,  # More detailed description
-                        'url': article['link'],
-                        'source': article.get('source', {}).get('name', 'Unknown'),
-                        'published_at': article.get('pubDate', ''),
-                        'content': content,
-                        'author': article.get('author', 'Unknown')
-                    })
-                else:
-                    logger.debug(f"Filtered out article: {article.get('title', 'No title')}")
-
-            logger.info(f"Successfully fetched {len(articles)} global affairs articles (filtered from {len(raw_articles)})")
+            logger.info("Finnhub returned %s articles for %s", len(articles), ticker)
             return articles
+        except requests.RequestException as exc:
+            logger.error("Finnhub network error: %s", exc)
+            return []
+        except Exception as exc:
+            logger.error("Finnhub error: %s", exc)
+            return []
 
-        except requests.exceptions.RequestException as e:
-            logger.error(f"Network error fetching global affairs news: {str(e)}")
-            return self._get_demo_global_news(topics)
-        except Exception as e:
-            logger.error(f"Error fetching global affairs news: {str(e)}")
-            return self._get_demo_global_news(topics)
+    def get_global_market_context(
+        self, sector: str = "stock market"
+    ) -> Tuple[List[Dict], str, str]:
+        """Tavily first; NewsData fallback. Returns (articles, macro_brief, source_name)."""
+        articles, brief = self.get_global_context_tavily(sector)
+        if articles or brief:
+            return articles, brief, "tavily"
 
-    
+        articles = self.get_global_affairs_news(max_articles=8)
+        if articles and not self._is_demo_news(articles):
+            return articles, "", "newsdata"
+
+        if articles:
+            return articles, "", "demo"
+        return [], "", "none"
+
+    def get_global_context_tavily(
+        self, sector: str = "stock market", max_results: int = 5
+    ) -> Tuple[List[Dict], str]:
+        if not self.tavily_key:
+            return [], ""
+
+        sector_label = sector if sector and sector != "N/A" else "US equity markets"
+        query = (
+            f"Federal Reserve interest rates geopolitical risk stock market impact "
+            f"{sector_label} latest news"
+        )
+        payload = {
+            "api_key": self.tavily_key,
+            "query": query,
+            "search_depth": "basic",
+            "include_answer": True,
+            "max_results": max_results,
+        }
+        try:
+            response = requests.post(
+                "https://api.tavily.com/search", json=payload, timeout=15
+            )
+            if response.status_code != 200:
+                logger.error("Tavily error %s: %s", response.status_code, response.text[:300])
+                return [], ""
+
+            data = response.json()
+            answer = (data.get("answer") or "").strip()
+            articles = []
+            for item in data.get("results") or []:
+                title = item.get("title") or ""
+                if not title:
+                    continue
+                content = item.get("content") or ""
+                articles.append(
+                    {
+                        "title": title,
+                        "description": (content or title)[:500],
+                        "url": item.get("url") or "",
+                        "source": "Tavily",
+                        "published_at": datetime.utcnow().isoformat() + "Z",
+                        "category": "global",
+                    }
+                )
+            logger.info("Tavily returned %s results", len(articles))
+            return articles, answer
+        except requests.RequestException as exc:
+            logger.error("Tavily network error: %s", exc)
+            return [], ""
+        except Exception as exc:
+            logger.error("Tavily error: %s", exc)
+            return [], ""
+
+    def get_global_affairs_news(
+        self,
+        topics=None,
+        days=7,
+        max_articles=15,
+        use_demo_on_failure: bool = True,
+    ):
+        """NewsData.io fallback for global headlines."""
+        topics = topics or ["Global Tension", "Federal Reserve", "Interest Rates"]
+        if not self.newsdata_key:
+            logger.error("NewsData API key not configured")
+            return self._get_demo_global_news(topics) if use_demo_on_failure else []
+
+        try:
+            params = {
+                "apikey": self.newsdata_key,
+                "q": "geopolitical tension OR Federal Reserve OR interest rates OR stock market",
+                "language": "en",
+                "size": min(max_articles, 10),
+                "removeduplicate": 1,
+            }
+            logger.info("NewsData request: %s", self.newsdata_url)
+            response = requests.get(self.newsdata_url, params=params, timeout=10)
+            response.raise_for_status()
+            data = response.json()
+            if data.get("status") != "success":
+                logger.error("NewsData error: %s", data.get("message", "Unknown"))
+                return self._get_demo_global_news(topics) if use_demo_on_failure else []
+
+            raw_articles = data.get("results", [])
+            articles = []
+            for article in raw_articles:
+                if not article.get("title") or not article.get("link"):
+                    continue
+                if "[Removed]" in article.get("title", ""):
+                    continue
+                description = article.get("description", "No description available")
+                content = article.get("content", "")
+                full_details = description
+                if content and content != description:
+                    content_clean = content.split("[+")[0].strip()
+                    if content_clean and len(content_clean) > len(description):
+                        full_details = f"{description} {content_clean}"
+                articles.append(
+                    {
+                        "title": article["title"],
+                        "description": full_details[:500]
+                        + ("..." if len(full_details) > 500 else ""),
+                        "url": article["link"],
+                        "source": article.get("source", {}).get("name", "NewsData"),
+                        "published_at": article.get("pubDate", ""),
+                        "content": content,
+                        "category": "global",
+                    }
+                )
+                if len(articles) >= max_articles:
+                    break
+
+            logger.info("NewsData returned %s articles", len(articles))
+            return articles
+        except requests.RequestException as exc:
+            logger.error("NewsData network error: %s", exc)
+            return self._get_demo_global_news(topics) if use_demo_on_failure else []
+        except Exception as exc:
+            logger.error("NewsData error: %s", exc)
+            return self._get_demo_global_news(topics) if use_demo_on_failure else []
+
     def format_news_for_llm(self, articles):
-        """Format news articles for LLM context"""
         if not articles:
             return "No recent news articles found."
-        
         formatted_news = "Recent News Articles:\n\n"
-        
         for i, article in enumerate(articles, 1):
             formatted_news += f"{i}. {article['title']}\n"
-            formatted_news += f"   Source: {article['source']}\n"
-            formatted_news += f"   Summary: {article['description']}\n"
-            if article.get('content'):
-                # Truncate content if too long
-                content = article['content'][:200] + "..." if len(article['content']) > 200 else article['content']
-                formatted_news += f"   Content: {content}\n"
-            formatted_news += f"   Published: {article['published_at']}\n\n"
-        
-        return formatted_news 
-    
+            formatted_news += f"   Source: {article.get('source', 'Unknown')}\n"
+            formatted_news += f"   Summary: {article.get('description', '')}\n"
+            formatted_news += f"   Published: {article.get('published_at', '')}\n\n"
+        return formatted_news
+
+    @staticmethod
+    def _is_demo_news(articles: List[Dict]) -> bool:
+        if not articles:
+            return False
+        sample = (articles[0].get("url") or "") + (articles[0].get("content") or "")
+        return "example.com" in sample or "[Demo]" in sample
+
     def _get_demo_global_news(self, topics):
-        """Provide demo global affairs news when real API is not available"""
-        from datetime import datetime, timedelta
-        
         demo_articles = [
             {
-                'title': 'Iran Threatens Strait of Hormuz Closure Amid Rising Oil Tensions',
-                'description': 'Iran has indicated it may close the Strait of Hormuz, through which 20% of global oil supply passes, following escalated tensions with Western allies. The closure would affect approximately 21 million barrels per day of oil transit, potentially driving crude prices up 25-30%. Key OPEC members including Saudi Arabia and UAE are monitoring the situation closely.',
-                'url': 'https://example.com/energy/iran-hormuz',
-                'source': 'Energy Intelligence',
-                'published_at': (datetime.now() - timedelta(hours=3)).isoformat() + 'Z',
-                'content': '[Demo] The strategic waterway handles roughly 35% of seaborne petroleum liquids...',
-                'author': 'Energy Desk'
+                "title": "Iran Threatens Strait of Hormuz Closure Amid Rising Oil Tensions",
+                "description": "Escalating tensions could affect oil supply and equity volatility.",
+                "url": "https://example.com/energy/iran-hormuz",
+                "source": "Energy Intelligence",
+                "published_at": (datetime.now() - timedelta(hours=3)).isoformat() + "Z",
+                "content": "[Demo]",
+                "category": "global",
             },
             {
-                'title': 'US-China Trade Relations Deteriorate as New 15% Tariffs Take Effect',
-                'description': 'The United States imposed additional 15% tariffs on $250 billion worth of Chinese goods yesterday, affecting semiconductors, electronics, and manufacturing components. China responded with retaliatory measures on US agricultural products worth $120 billion. The escalation may disrupt supply chains for technology companies and increase consumer prices by 3-5% across affected sectors.',
-                'url': 'https://example.com/trade/us-china-tariffs',
-                'source': 'Global Trade Monitor',
-                'published_at': (datetime.now() - timedelta(hours=6)).isoformat() + 'Z',
-                'content': '[Demo] Trade war escalation impacts global supply chains significantly...',
-                'author': 'Trade Analysis Team'
+                "title": "US-China Trade Relations Deteriorate as New Tariffs Take Effect",
+                "description": "Tariff escalation may disrupt supply chains and hit technology names.",
+                "url": "https://example.com/trade/us-china-tariffs",
+                "source": "Global Trade Monitor",
+                "published_at": (datetime.now() - timedelta(hours=6)).isoformat() + "Z",
+                "content": "[Demo]",
+                "category": "global",
             },
             {
-                'title': 'Federal Reserve Signals 0.75% Interest Rate Hike Following Inflation Data',
-                'description': 'Federal Reserve Chairman Jerome Powell announced Wednesday that the Fed will likely implement a 0.75 percentage point interest rate increase next month, bringing the federal funds rate to 5.25-5.50%. The decision follows October inflation data showing core CPI at 4.1%, above the Fed\'s 2% target. Financial markets dropped 2.3% on the announcement, with tech stocks particularly affected.',
-                'url': 'https://example.com/economics/fed-rates',
-                'source': 'Financial Times',
-                'published_at': (datetime.now() - timedelta(hours=12)).isoformat() + 'Z',
-                'content': '[Demo] Monetary policy tightening continues to combat persistent inflation...',
-                'author': 'Economics Bureau'
-            }
+                "title": "Federal Reserve Signals Rate Path Following Inflation Data",
+                "description": "Rates policy remains a key driver for growth vs defensive positioning.",
+                "url": "https://example.com/economics/fed-rates",
+                "source": "Financial Times",
+                "published_at": (datetime.now() - timedelta(hours=12)).isoformat() + "Z",
+                "content": "[Demo]",
+                "category": "global",
+            },
         ]
-        
-        logger.info(f"Using demo global affairs articles for topics: {topics}")
+        logger.info("Using demo global affairs articles for topics: %s", topics)
         return demo_articles

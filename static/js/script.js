@@ -1,18 +1,6 @@
 // Modern StockWellness Interactive JavaScript
 
-// Initialize AOS (Animate On Scroll) Library
 document.addEventListener('DOMContentLoaded', function() {
-    // Initialize AOS if available
-    if (typeof AOS !== 'undefined') {
-        AOS.init({
-            duration: 800,
-            easing: 'ease-in-out',
-            once: true,
-            offset: 100
-        });
-    }
-    
-    // Initialize the application
     initializeApp();
 });
 
@@ -21,255 +9,67 @@ const appState = {
     isLoading: false,
     currentAnalysis: null,
     loadingSteps: [
-        'Analyzing global events...',
-        'Searching investment literature...',
-        'Processing company fundamentals...',
-        'Generating AI insights...',
-        'Crafting your investment story...'
+        'Fetching market data and price history…',
+        'Loading company news (Finnhub) and macro context (Tavily)…',
+        'Searching classic investing books…',
+        'Synthesizing recommendation…'
     ],
     currentStep: 0,
-    cachingEnabled: false, // Toggle this to enable/disable caching - DISABLED FOR PRODUCTION
-    currentNewsIndex: 0 // For news carousel
+    demoUi: false,
+    demoReports: null,
+    demoReportsReady: false,
+    currentNewsIndex: 0, // For news carousel
+    loadingElapsedInterval: null,
+    pipelineProgressInterval: null,
+    loadingStartMs: null,
+    lastTicker: ''
 };
 
-// Cached results for popular tickers (for frontend testing)
-const cachedResults = {
-    'AAPL': {
-        "success": true,
-        "company_data": {
-            "name": "Apple Inc.",
-            "current_price": 185.50,
-            "market_cap": 2850000000000,
-            "pe_ratio": 28.5,
-            "forward_pe": 24.8,
-            "price_to_book": 8.2,
-            "dividend_yield": "0.52%"
-        },
-        "analysis": {
-            "recommendation": "BUY",
-            "rationale": "Apple demonstrates strong fundamentals with consistent revenue growth, robust ecosystem expansion, and innovative product pipeline. The company's services segment continues to show remarkable growth, providing recurring revenue streams. Strategic AI investments position Apple well for future growth.",
-            "price_target": "$210.00",
-            "key_factors": [
-                "Strong Q4 2024 earnings with 8% revenue growth year-over-year",
-                "iPhone 15 series showing strong adoption with Pro models leading sales",
-                "Services revenue reached record highs with 16% growth",
-                "AI chip developments putting Apple ahead in mobile AI capabilities",
-                "Strong cash position enabling continued shareholder returns"
-            ],
-            "risks": [
-                "China market dependency remains a geopolitical risk",
-                "Increasing competition in the smartphone market",
-                "Regulatory scrutiny around App Store policies",
-                "Supply chain constraints affecting production timelines"
-            ],
-            "rag_context": {
-                "global_news": [
-                    {
-                        "title": "Apple's AI Strategy Gains Momentum with New Chip Developments",
-                        "description": "Apple is reportedly developing advanced AI chips that could revolutionize mobile computing, positioning the company as a leader in artificial intelligence hardware.",
-                        "source": "TechCrunch",
-                        "url": "https://techcrunch.com/apple-ai-chips",
-                        "published_at": "2024-12-12T10:30:00Z"
-                    },
-                    {
-                        "title": "iPhone Sales Surge in Holiday Season Despite Market Headwinds",
-                        "description": "Apple's iPhone sales have shown remarkable resilience during the holiday shopping season, with Pro models driving premium segment growth.",
-                        "source": "Reuters",
-                        "url": "https://reuters.com/apple-iphone-sales",
-                        "published_at": "2024-12-11T15:45:00Z"
-                    },
-                    {
-                        "title": "Apple Services Revenue Hits New Record High",
-                        "description": "The company's services division, including App Store, iCloud, and Apple Music, generated record revenue in Q4 2024, showcasing the strength of Apple's ecosystem.",
-                        "source": "Bloomberg",
-                        "url": "https://bloomberg.com/apple-services-revenue",
-                        "published_at": "2024-12-10T09:20:00Z"
-                    },
-                    {
-                        "title": "China Market Shows Signs of Recovery for Apple",
-                        "description": "Apple's China operations are showing signs of improvement after several challenging quarters, with local partnerships driving growth.",
-                        "source": "Financial Times",
-                        "url": "https://ft.com/apple-china-recovery",
-                        "published_at": "2024-12-09T14:15:00Z"
-                    },
-                    {
-                        "title": "Apple's Sustainability Initiative Gains Investor Attention",
-                        "description": "Apple's commitment to carbon neutrality by 2030 is attracting ESG-focused investors and setting industry standards.",
-                        "source": "Wall Street Journal",
-                        "url": "https://wsj.com/apple-sustainability",
-                        "published_at": "2024-12-08T11:30:00Z"
-                    },
-                    {
-                        "title": "Mixed Reality Headset Vision Pro Shows Promise",
-                        "description": "Early adoption metrics for Apple's Vision Pro mixed reality headset indicate strong potential in enterprise applications.",
-                        "source": "The Verge",
-                        "url": "https://theverge.com/apple-vision-pro",
-                        "published_at": "2024-12-07T16:45:00Z"
-                    }
-                ],
-                "sources": [
-                    {
-                        "book": "The Intelligent Investor",
-                        "chapter": "Chapter 8: The Investor and Market Fluctuations",
-                        "page": "203",
-                        "text_preview": "The intelligent investor should recognize that market prices fluctuate much more widely than underlying business values. Apple exemplifies how a quality company with strong fundamentals can weather market volatility through consistent execution and innovation.",
-                        "relevance_score": 0.92
-                    },
-                    {
-                        "book": "Common Stocks and Uncommon Profits",
-                        "chapter": "Chapter 3: What to Buy - The Fifteen Points to Look for in a Common Stock",
-                        "page": "48",
-                        "text_preview": "Companies with strong research and development programs, like Apple's continuous innovation in technology, tend to maintain competitive advantages that translate into superior long-term returns for shareholders.",
-                        "relevance_score": 0.89
-                    }
-                ]
-            }
-        },
-        "chart_data": "{\"data\":[{\"x\":[\"2024-06-12\",\"2024-07-12\",\"2024-08-12\",\"2024-09-12\",\"2024-10-12\",\"2024-11-12\",\"2024-12-12\"],\"y\":[175.84,183.27,189.45,178.92,185.50,182.33,185.50],\"type\":\"scatter\",\"mode\":\"lines+markers\",\"name\":\"AAPL Price\",\"line\":{\"color\":\"#667eea\",\"width\":3}}],\"layout\":{\"title\":\"AAPL 6-Month Price Performance\",\"xaxis\":{\"title\":\"Date\"},\"yaxis\":{\"title\":\"Price ($)\"}}}",
-        "generated_at": "2024-12-12T10:30:00Z"
-    },
-    'QQQ': {
-        "success": true,
-        "company_data": {
-            "name": "Invesco QQQ Trust ETF",
-            "current_price": 408.25,
-            "market_cap": 185000000000,
-            "pe_ratio": 28.1,
-            "forward_pe": 25.3,
-            "price_to_book": 7.8,
-            "dividend_yield": "0.51%"
-        },
-        "analysis": {
-            "recommendation": "BUY",
-            "rationale": "QQQ provides excellent exposure to technology sector growth with top-tier companies driving innovation. The ETF benefits from AI revolution, cloud computing expansion, and digital transformation trends. Strong diversification across NASDAQ's best performers makes it an attractive growth investment.",
-            "price_target": "$450.00",
-            "key_factors": [
-                "Technology sector leading market performance with AI-driven growth",
-                "Strong performance from top holdings including Apple, Microsoft, NVIDIA",
-                "Cloud computing and digital services showing accelerated adoption",
-                "Low expense ratio of 0.20% making it cost-effective for investors",
-                "Consistent inflows indicating strong investor confidence"
-            ],
-            "risks": [
-                "High concentration in technology sector creates volatility risk",
-                "Interest rate sensitivity affecting growth valuations",
-                "Geopolitical tensions impacting global technology companies",
-                "Market concentration in top 10 holdings creates single-stock risk"
-            ],
-            "rag_context": {
-                "global_news": [
-                    {
-                        "title": "NASDAQ 100 Reaches New All-Time Highs on AI Optimism",
-                        "description": "The NASDAQ 100 index, tracked by QQQ, has surged to record levels as investors bet on artificial intelligence and technology sector growth.",
-                        "source": "CNBC",
-                        "url": "https://cnbc.com/nasdaq-100-highs",
-                        "published_at": "2024-12-12T09:15:00Z"
-                    },
-                    {
-                        "title": "Technology ETFs See Record Inflows as AI Revolution Accelerates",
-                        "description": "ETFs like QQQ are experiencing unprecedented inflows as investors seek exposure to the AI and technology revolution sweeping global markets.",
-                        "source": "MarketWatch",
-                        "url": "https://marketwatch.com/tech-etf-inflows",
-                        "published_at": "2024-12-11T14:30:00Z"
-                    },
-                    {
-                        "title": "Cloud Computing Giants Drive QQQ Performance Higher",
-                        "description": "Major cloud computing companies in the QQQ portfolio are reporting strong earnings, driving the ETF's outperformance.",
-                        "source": "Barron's",
-                        "url": "https://barrons.com/qqq-cloud-performance",
-                        "published_at": "2024-12-10T16:45:00Z"
-                    },
-                    {
-                        "title": "Semiconductor Stocks Boost NASDAQ 100 Momentum",
-                        "description": "Semiconductor companies within QQQ's holdings are seeing strong demand, particularly from AI and data center applications.",
-                        "source": "Seeking Alpha",
-                        "url": "https://seekingalpha.com/semiconductor-nasdaq",
-                        "published_at": "2024-12-09T11:20:00Z"
-                    }
-                ],
-                "sources": [
-                    {
-                        "book": "A Random Walk Down Wall Street",
-                        "chapter": "Chapter 14: A Practical Guide for Random Walkers",
-                        "page": "385",
-                        "text_preview": "Index funds like QQQ offer investors broad diversification at low cost. The NASDAQ 100's focus on growth companies provides exposure to innovation leaders while maintaining reasonable diversification across the technology sector.",
-                        "relevance_score": 0.95
-                    }
-                ]
-            }
-        },
-        "chart_data": "{\"data\":[{\"x\":[\"2024-06-12\",\"2024-07-12\",\"2024-08-12\",\"2024-09-12\",\"2024-10-12\",\"2024-11-12\",\"2024-12-12\"],\"y\":[398.45,402.30,385.67,391.28,408.25,405.12,408.25],\"type\":\"scatter\",\"mode\":\"lines+markers\",\"name\":\"QQQ Price\",\"line\":{\"color\":\"#667eea\",\"width\":3}}],\"layout\":{\"title\":\"QQQ 6-Month Price Performance\",\"xaxis\":{\"title\":\"Date\"},\"yaxis\":{\"title\":\"Price ($)\"}}}",
-        "generated_at": "2024-12-12T10:30:00Z"
-    },
-    'TSLA': {
-        "success": true,
-        "company_data": {
-            "name": "Tesla Inc.",
-            "current_price": 245.67,
-            "market_cap": 780000000000,
-            "pe_ratio": 85.4,
-            "forward_pe": 58.2,
-            "price_to_book": 12.8,
-            "dividend_yield": "0.00%"
-        },
-        "analysis": {
-            "recommendation": "HOLD",
-            "rationale": "Tesla continues to lead electric vehicle innovation but faces increasing competition. Strong autonomous driving progress and energy business growth offset concerns about automotive margin pressure. Execution of robotaxi vision will be crucial for future valuation.",
-            "price_target": "$280.00",
-            "key_factors": [
-                "Leading position in electric vehicle market with strong brand",
-                "Full Self-Driving capabilities showing significant progress",
-                "Energy storage and solar business growing rapidly",
-                "Gigafactory expansion increasing production capacity globally",
-                "Strong cash generation and improving operational efficiency"
-            ],
-            "risks": [
-                "Increasing competition from traditional automakers in EV space",
-                "Regulatory challenges affecting autonomous driving rollout", 
-                "Economic slowdown impacting luxury vehicle demand",
-                "Key person risk associated with leadership changes"
-            ],
-            "rag_context": {
-                "global_news": [
-                    {
-                        "title": "Tesla's Full Self-Driving Makes Major Breakthrough",
-                        "description": "Tesla's latest FSD update shows remarkable improvement in autonomous driving capabilities, bringing the company closer to full autonomy.",
-                        "source": "Electrek",
-                        "url": "https://electrek.co/tesla-fsd-breakthrough",
-                        "published_at": "2024-12-12T08:45:00Z"
-                    },
-                    {
-                        "title": "Electric Vehicle Market Competition Intensifies",
-                        "description": "Traditional automakers are launching competitive EV models, creating pressure on Tesla's market share and pricing power.",
-                        "source": "Automotive News",
-                        "url": "https://autonews.com/ev-competition",
-                        "published_at": "2024-12-11T13:20:00Z"
-                    }
-                ],
-                "sources": [
-                    {
-                        "book": "One Up On Wall Street",
-                        "chapter": "Chapter 11: Stalking the Tenbagger",
-                        "page": "142",
-                        "text_preview": "Companies like Tesla that revolutionize entire industries can provide exceptional returns, but investors must carefully evaluate whether the innovation can sustain competitive advantages as the market matures.",
-                        "relevance_score": 0.87
-                    }
-                ]
-            }
-        },
-        "chart_data": "{\"data\":[{\"x\":[\"2024-06-12\",\"2024-07-12\",\"2024-08-12\",\"2024-09-12\",\"2024-10-12\",\"2024-11-12\",\"2024-12-12\"],\"y\":[195.32,218.45,201.89,238.77,245.67,240.12,245.67],\"type\":\"scatter\",\"mode\":\"lines+markers\",\"name\":\"TSLA Price\",\"line\":{\"color\":\"#667eea\",\"width\":3}}],\"layout\":{\"title\":\"TSLA 6-Month Price Performance\",\"xaxis\":{\"title\":\"Date\"},\"yaxis\":{\"title\":\"Price ($)\"}}}",
-        "generated_at": "2024-12-12T10:30:00Z"
+const DEMO_TICKERS = new Set(['MSFT', 'AAPL', 'DEMO']);
+
+async function loadDemoReports() {
+    const cfg = window.SW_CONFIG || {};
+    if (!cfg.fixtureUrl) return;
+    try {
+        const res = await fetch(cfg.fixtureUrl, { cache: 'no-cache' });
+        if (!res.ok) return;
+        appState.demoReports = await res.json();
+        appState.demoReportsReady = true;
+    } catch (e) {
+        console.warn('Demo fixtures unavailable:', e);
     }
-};
+}
+
+function getLocalDemoReport(ticker) {
+    const key = ticker === 'DEMO' ? 'MSFT' : ticker;
+    const base = appState.demoReports && appState.demoReports[key];
+    if (!base) return null;
+    return JSON.parse(JSON.stringify(base));
+}
 
 // Initialize Application
-function initializeApp() {
-    console.log('🚀 StockWellness initialized successfully');
-    console.log('📡 PRODUCTION MODE: Cache disabled - using live API calls');
+async function initializeApp() {
+    const cfg = window.SW_CONFIG || {};
+    const params = new URLSearchParams(window.location.search);
+    appState.demoUi = Boolean(cfg.demoUi) || params.has('demo') || params.has('preview');
+    if (appState.demoUi) {
+        await loadDemoReports();
+        showDemoIndicator();
+        console.log('🎨 Demo UI: MSFT / AAPL fixtures — open ?preview=MSFT to auto-run');
+    } else {
+        console.log('📡 Live analysis mode');
+    }
     setupFormHandlers();
     setupTickerChips();
     setupInteractiveElements();
     setupScrollAnimations();
+
+    const preview = (cfg.previewTicker || params.get('preview') || '').toUpperCase();
+    if (preview && DEMO_TICKERS.has(preview)) {
+        const input = document.getElementById('tickerInput');
+        if (input) input.value = preview === 'DEMO' ? 'MSFT' : preview;
+        startAnalysis(preview === 'DEMO' ? 'MSFT' : preview);
+    }
 }
 
 // Setup Form Handlers
@@ -283,12 +83,12 @@ function setupFormHandlers() {
         
         const ticker = tickerInput.value.trim().toUpperCase();
         if (!ticker) {
-            showNotification('Please enter a stock ticker symbol', 'warning');
+            showDeskError('Enter a ticker symbol to run the report.');
             return;
         }
-        
+
         if (ticker.length > 10) {
-            showNotification('Ticker symbol too long', 'error');
+            showDeskError('Ticker symbols are usually 1–10 letters.');
             return;
         }
         
@@ -299,7 +99,8 @@ function setupFormHandlers() {
     tickerInput.addEventListener('input', function(e) {
         let value = e.target.value.toUpperCase().replace(/[^A-Z]/g, '');
         e.target.value = value;
-        
+        clearAnalysisError();
+
         // Add visual feedback
         if (value.length > 0) {
             e.target.classList.add('has-value');
@@ -360,7 +161,8 @@ function startAnalysis(ticker) {
     appState.isLoading = true;
     appState.currentStep = 0;
     
-    // Hide any existing results
+    clearAnalysisError();
+    appState.lastTicker = ticker;
     hideResultsSections();
     
     // Update UI to loading state
@@ -382,69 +184,101 @@ function showLoadingState() {
     const analyzeBtn = document.querySelector('.btn-analyze');
     
     // Show results section
+    const reportDocument = document.getElementById('reportDocument');
     resultsSection.style.display = 'block';
     loadingState.style.display = 'flex';
-    resultsContent.style.display = 'none';
+    if (reportDocument) reportDocument.style.display = 'none';
+    if (resultsContent) resultsContent.style.display = 'none';
     
     // Update button state
     analyzeBtn.classList.add('loading');
     analyzeBtn.disabled = true;
     
-    // Trigger AOS refresh for new elements
-    if (typeof AOS !== 'undefined') {
-        AOS.refresh();
+}
+
+function stopLoadingElapsedTimer() {
+    if (appState.loadingElapsedInterval) {
+        clearInterval(appState.loadingElapsedInterval);
+        appState.loadingElapsedInterval = null;
+    }
+    if (appState.pipelineProgressInterval) {
+        clearInterval(appState.pipelineProgressInterval);
+        appState.pipelineProgressInterval = null;
     }
 }
 
-// Start Loading Animation
+function setPipelineProgress(percent) {
+    const bar = document.getElementById('pipelineProgressBar');
+    const wrap = document.getElementById('pipelineProgressWrap');
+    const clamped = Math.min(100, Math.max(0, percent));
+    if (bar) bar.style.width = `${clamped}%`;
+    if (wrap) wrap.setAttribute('aria-valuenow', String(Math.round(clamped)));
+}
+
+function renderPipelineSteps(activeIndex) {
+    const list = document.getElementById('pipelineStepsList');
+    if (!list) return;
+    list.innerHTML = '';
+    appState.loadingSteps.forEach((label, i) => {
+        const li = document.createElement('li');
+        li.className = 'sw-pipeline-step';
+        if (i < activeIndex) li.classList.add('done');
+        if (i === activeIndex) li.classList.add('active');
+        li.textContent = label;
+        list.appendChild(li);
+    });
+}
+
 function startLoadingAnimation() {
     const loadingSteps = document.getElementById('loadingSteps');
-    
-    function updateStep() {
-        if (appState.currentStep < appState.loadingSteps.length) {
-            loadingSteps.textContent = appState.loadingSteps[appState.currentStep];
-            appState.currentStep++;
-            
-            // Add typewriter effect
-            typeWriterEffect(loadingSteps, appState.loadingSteps[appState.currentStep - 1]);
-            
-            setTimeout(updateStep, 2000);
-        }
+    const loadingElapsed = document.getElementById('loadingElapsed');
+    stopLoadingElapsedTimer();
+    appState.currentStep = 0;
+    setPipelineProgress(4);
+    renderPipelineSteps(0);
+    if (loadingSteps) loadingSteps.textContent = appState.loadingSteps[0];
+
+    appState.loadingStartMs = Date.now();
+    if (loadingElapsed) {
+        loadingElapsed.textContent = '0s elapsed';
+        appState.loadingElapsedInterval = setInterval(() => {
+            const sec = Math.floor((Date.now() - appState.loadingStartMs) / 1000);
+            loadingElapsed.textContent = `${sec}s elapsed`;
+        }, 1000);
     }
-    
-    updateStep();
+
+    // Advance stages while waiting; cap at 88% until the API returns
+    appState.pipelineProgressInterval = setInterval(() => {
+        const sec = Math.floor((Date.now() - appState.loadingStartMs) / 1000);
+        const stage = Math.min(appState.loadingSteps.length - 1, Math.floor(sec / 18));
+        if (stage !== appState.currentStep) {
+            appState.currentStep = stage;
+            renderPipelineSteps(stage);
+            if (loadingSteps) loadingSteps.textContent = appState.loadingSteps[stage];
+        }
+        const estProgress = Math.min(88, 8 + sec * 1.1);
+        setPipelineProgress(estProgress);
+    }, 1000);
 }
 
-// Typewriter Effect
-function typeWriterEffect(element, text) {
-    element.textContent = '';
-    let i = 0;
-    
-    function typeChar() {
-        if (i < text.length) {
-            element.textContent += text.charAt(i);
-            i++;
-            setTimeout(typeChar, 50);
-        }
-    }
-    
-    typeChar();
+function completePipelineProgress() {
+    setPipelineProgress(100);
+    renderPipelineSteps(appState.loadingSteps.length);
+    const loadingSteps = document.getElementById('loadingSteps');
+    if (loadingSteps) loadingSteps.textContent = 'Report ready.';
 }
 
 // Perform Analysis API Call
 async function performAnalysis(ticker) {
     try {
-        // Check if caching is enabled and we have cached data
-        if (appState.cachingEnabled && cachedResults[ticker]) {
-            console.log(`Using cached results for ${ticker}`);
-            
-            // Simulate API delay for realistic UX
-            await new Promise(resolve => setTimeout(resolve, 2000));
-            
-            displayResults(cachedResults[ticker]);
+        const demoHit = appState.demoUi && DEMO_TICKERS.has(ticker) && getLocalDemoReport(ticker);
+        if (demoHit) {
+            await new Promise((resolve) => setTimeout(resolve, 500));
+            completePipelineProgress();
+            displayResults(demoHit);
             return;
         }
-        
+
         // Make actual API call
         const formData = new FormData();
         formData.append('ticker', ticker);
@@ -465,13 +299,14 @@ async function performAnalysis(ticker) {
         }
         
         // Simulate minimum loading time for better UX
-        await new Promise(resolve => setTimeout(resolve, 1000));
+        await new Promise(resolve => setTimeout(resolve, 400));
         
+        completePipelineProgress();
         displayResults(data);
         
     } catch (error) {
         console.error('Analysis error:', error);
-        showError(error.message);
+        showError(friendlyAnalysisError(error));
     } finally {
         appState.isLoading = false;
         resetLoadingState();
@@ -483,24 +318,29 @@ function displayResults(data) {
     console.log('Displaying results:', data);
     
     try {
-        // Show results section and new individual sections
+        clearAnalysisError();
         const resultsSection = document.getElementById('resultsSection');
         const resultsContent = document.getElementById('resultsContent');
+        const reportDocument = document.getElementById('reportDocument');
         
-        // Show main results
         resultsSection.style.display = 'block';
+        const loadingStateEl = document.getElementById('loadingState');
+        if (loadingStateEl) loadingStateEl.style.display = 'none';
+        if (reportDocument) reportDocument.style.display = 'block';
         resultsContent.style.display = 'block';
         
         // Show individual sections
         const priceSection = document.querySelector('.price-performance-section');
-        const globalSection = document.querySelector('.global-context-section');
         const literatureSection = document.querySelector('.literature-insights-section');
         const referencesSection = document.querySelector('.sources-references-section');
         
+        const companySection = document.querySelector('.company-context-section');
         if (priceSection) priceSection.classList.add('show');
-        if (globalSection) globalSection.classList.add('show');
+        if (companySection) companySection.classList.add('show');
+        document.querySelectorAll('.global-context-section').forEach((el) => el.classList.add('show'));
         if (literatureSection) literatureSection.classList.add('show');
         if (referencesSection) referencesSection.classList.add('show');
+
         
         // Display each component
         try { displayStoryHeader(data); } catch (e) { console.error('Error in displayStoryHeader:', e); }
@@ -510,14 +350,11 @@ function displayResults(data) {
             console.log('Chart data being passed:', data.chart_data); 
             displayPriceChart(data.chart_data); 
         } catch (e) { console.error('Error in displayPriceChart:', e); }
+        try { displayCompanyNews(data.analysis.rag_context); } catch (e) { console.error('Error in displayCompanyNews:', e); }
         try { displayGlobalContext(data.analysis.rag_context); } catch (e) { console.error('Error in displayGlobalContext:', e); }
         try { displayLiteratureContext(data.analysis.rag_context); } catch (e) { console.error('Error in displayLiteratureContext:', e); }
         try { displayReferences(data); } catch (e) { console.error('Error in displayReferences:', e); }
         
-        // Refresh AOS animations for new content
-        if (typeof AOS !== 'undefined') {
-            AOS.refresh();
-        }
         
         console.log('Results display completed successfully');
         
@@ -531,8 +368,12 @@ function displayResults(data) {
 
 // Display Story Header
 function displayStoryHeader(data) {
-    document.getElementById('companyName').textContent = data.company_data.name;
-    document.getElementById('analysisTimestamp').textContent = formatTimestamp(data.generated_at);
+    const tickerEl = document.getElementById('reportTicker');
+    const nameEl = document.getElementById('companyName');
+    const tsEl = document.getElementById('analysisTimestamp');
+    if (tickerEl) tickerEl.textContent = appState.lastTicker || data.company_data?.symbol || '—';
+    if (nameEl) nameEl.textContent = data.company_data?.name || '—';
+    if (tsEl) tsEl.textContent = formatTimestamp(data.generated_at);
 }
 
 // Display Recommendation
@@ -567,17 +408,13 @@ function displayRecommendation(analysis) {
         recommendationRationale.textContent = analysis.rationale || 'No rationale available';
         priceTarget.textContent = analysis.price_target || 'N/A';
         
-        // Update badge color based on recommendation
-        recommendationBadge.setAttribute('data-recommendation', analysis.recommendation || 'HOLD');
-        
-        // Color-code recommendation
-        const colors = {
-            'BUY': '#00b894',
-            'HOLD': '#fdcb6e',
-            'SELL': '#e17055'
-        };
-        
-        recommendationBadge.style.background = colors[analysis.recommendation] || colors['HOLD'];
+        const rec = (analysis.recommendation || 'HOLD').toUpperCase();
+        recommendationBadge.setAttribute('data-recommendation', rec);
+        recommendationBadge.classList.remove('buy', 'hold', 'sell');
+        recommendationBadge.classList.add(
+            rec === 'BUY' ? 'buy' : rec === 'SELL' ? 'sell' : 'hold'
+        );
+        recommendationBadge.style.background = '';
         
         console.log('Recommendation display completed successfully');
         
@@ -705,7 +542,7 @@ function displayPriceChart(chartData) {
         plotData.layout = {
             ...plotData.layout,
             font: {
-                family: "'Inter', sans-serif",
+                family: "'Source Sans 3', sans-serif",
                 size: 12,
                 color: '#374151'
             },
@@ -727,198 +564,67 @@ function displayPriceChart(chartData) {
     }
 }
 
-// Display Global Context with Carousel
-function displayGlobalContext(ragContext) {
-    console.log('displayGlobalContext called with:', ragContext);
-    const container = document.getElementById('globalNewsContainer');
-    
-    if (!container) {
-        console.error('globalNewsContainer not found!');
+// Display company-specific news (Finnhub)
+function displayCompanyNews(ragContext) {
+    const container = document.getElementById('companyNewsContainer');
+    if (!container) return;
+    container.innerHTML = '';
+
+    const articles = (ragContext && ragContext.company_news) ? ragContext.company_news : [];
+    if (!articles.length) {
+        container.innerHTML = '<p class="text-center">No company-specific news available for this ticker.</p>';
         return;
     }
-    
+
+    articles.forEach((article) => {
+        container.appendChild(createGlobalNewsCard(article));
+    });
+}
+
+function displayGlobalContext(ragContext) {
+    const container = document.getElementById('globalNewsContainer');
+    if (!container) return;
     container.innerHTML = '';
-    
-    // // Temporary test - show arrows even without data for debugging
-    // if (!ragContext || !ragContext.global_news || ragContext.global_news.length === 0) {
-    //     console.log('No global news data, creating test carousel...');
-    //     const testNews = [
-    //         { title: 'Test News 1', description: 'Test description 1', source: 'Test Source', published_at: new Date().toISOString(), url: '#' },
-    //         { title: 'Test News 2', description: 'Test description 2', source: 'Test Source', published_at: new Date().toISOString(), url: '#' },
-    //         { title: 'Test News 3', description: 'Test description 3', source: 'Test Source', published_at: new Date().toISOString(), url: '#' }
-    //     ];
-    //     ragContext = { global_news: testNews };
-    // }
-    
-    if (ragContext && ragContext.global_news && ragContext.global_news.length > 0) {
-        const allNews = ragContext.global_news;
-        const newsPerPage = 2; // Changed from 4 to 2
-        const totalPages = Math.ceil(allNews.length / newsPerPage);
-        
-        // Create carousel container
-        const carouselContainer = document.createElement('div');
-        carouselContainer.className = 'global-news-carousel-container';
-        
-        // Create carousel header with navigation
-        const carouselHeader = document.createElement('div');
-        carouselHeader.className = 'global-carousel-header';
-        carouselHeader.innerHTML = `
-            <div class="global-carousel-info">
-                <span class="global-news-count">${allNews.length} Global News Stories</span>
-                <span class="global-page-indicator">Page <span id="currentGlobalPage">1</span> of ${totalPages}</span>
-            </div>
-            <div class="global-carousel-controls">
-                <button class="global-carousel-btn prev" id="prevGlobalNews" ${appState.currentNewsIndex === 0 ? 'disabled' : ''}>
-                    <i class="fas fa-chevron-left"></i>
-                    <span style="font-size: 20px; display: none;">‹</span>
-                </button>
-                <button class="global-carousel-btn next" id="nextGlobalNews" ${appState.currentNewsIndex >= totalPages - 1 ? 'disabled' : ''}>
-                    <i class="fas fa-chevron-right"></i>
-                    <span style="font-size: 20px; display: none;">›</span>
-                </button>
-            </div>
-        `;
-        
-        // Create news grid
-        const newsGrid = document.createElement('div');
-        newsGrid.className = 'global-news-carousel-grid';
-        
-        // Function to display current page
-        function displayCurrentPage() {
-            newsGrid.innerHTML = '';
-            const startIndex = appState.currentNewsIndex * newsPerPage;
-            const endIndex = Math.min(startIndex + newsPerPage, allNews.length);
-            const currentNews = allNews.slice(startIndex, endIndex);
-            
-            currentNews.forEach((article, index) => {
-                const card = createGlobalNewsCard(article, index);
-                newsGrid.appendChild(card);
-            });
-            
-            // Update page indicator
-            document.getElementById('currentGlobalPage').textContent = appState.currentNewsIndex + 1;
-            
-            // Update button states
-            const prevBtn = document.getElementById('prevGlobalNews');
-            const nextBtn = document.getElementById('nextGlobalNews');
-            
-            prevBtn.disabled = appState.currentNewsIndex === 0;
-            nextBtn.disabled = appState.currentNewsIndex >= totalPages - 1;
-            
-            // Animate cards entrance
-            const cards = newsGrid.querySelectorAll('.global-news-card');
-            cards.forEach((card, index) => {
-                card.style.opacity = '0';
-                card.style.transform = 'translateY(40px) scale(0.95)';
-                
-                setTimeout(() => {
-                    card.style.transition = 'all 0.6s cubic-bezier(0.4, 0, 0.2, 1)';
-                    card.style.opacity = '1';
-                    card.style.transform = 'translateY(0) scale(1)';
-                }, index * 150);
-            });
-        }
-        
-        // Add event listeners for navigation
-        carouselHeader.addEventListener('click', (e) => {
-            if (e.target.closest('#prevGlobalNews') && appState.currentNewsIndex > 0) {
-                appState.currentNewsIndex--;
-                displayCurrentPage();
-            } else if (e.target.closest('#nextGlobalNews') && appState.currentNewsIndex < totalPages - 1) {
-                appState.currentNewsIndex++;
-                displayCurrentPage();
-            }
+
+    if (ragContext && ragContext.macro_brief) {
+        const briefEl = document.createElement('p');
+        briefEl.className = 'macro-brief';
+        briefEl.textContent = ragContext.macro_brief;
+        container.appendChild(briefEl);
+    }
+
+  if (ragContext && ragContext.global_news && ragContext.global_news.length) {
+        ragContext.global_news.forEach((article) => {
+            container.appendChild(createGlobalNewsCard(article));
         });
-        
-        // Assemble carousel
-        carouselContainer.appendChild(carouselHeader);
-        carouselContainer.appendChild(newsGrid);
-        container.appendChild(carouselContainer);
-        
-        // Display first page
-        displayCurrentPage();
-        
-        // Check if Font Awesome icons loaded, fallback to text arrows
-        setTimeout(() => {
-            const iconElements = carouselHeader.querySelectorAll('.fas');
-            iconElements.forEach(icon => {
-                if (getComputedStyle(icon).fontFamily.indexOf('Font Awesome') === -1) {
-                    icon.style.display = 'none';
-                    const textArrow = icon.nextElementSibling;
-                    if (textArrow) textArrow.style.display = 'inline';
-                }
-            });
-        }, 100);
-        
-        // Elegant entrance animation for container
-        container.style.opacity = '0';
-        container.style.transform = 'translateY(20px)';
-        
-        setTimeout(() => {
-            container.style.transition = 'all 0.8s cubic-bezier(0.4, 0, 0.2, 1)';
-            container.style.opacity = '1';
-            container.style.transform = 'translateY(0)';
-        }, 300);
-        
-        console.log('Carousel created with arrows for', allNews.length, 'news items');
-        
-    } else {
-        container.innerHTML = '<div class="empty-state"><p class="text-center">No recent global news data available.</p></div>';
+    } else if (!container.childElementCount) {
+        container.innerHTML = '<p class="sw-empty">No macro news available for this run.</p>';
     }
 }
 
-// Create Global News Card (decoupled from literature)
-function createGlobalNewsCard(article, index) {
-    const card = document.createElement('div');
-    card.className = 'global-news-card';
-    
-    // Sophisticated click interaction
-    card.addEventListener('click', function(e) {
-        if (!e.target.closest('.global-btn-link')) {
-            // Add subtle click feedback
-            this.style.transform = 'perspective(1000px) rotateX(2deg) translateY(-12px) scale(0.98)';
-            setTimeout(() => {
-                this.style.transform = 'perspective(1000px) rotateX(2deg) translateY(-12px) scale(1)';
-            }, 150);
-            
-            const link = this.querySelector('.global-btn-link');
-            if (link) {
-                setTimeout(() => {
-                    window.open(link.href, '_blank');
-                }, 200);
-            }
-        }
-    });
-    
-    // Premium hover interactions
-    card.addEventListener('mouseenter', function() {
-        const title = this.querySelector('h5');
-        if (title) {
-            title.style.transition = 'color 0.3s ease';
-        }
-    });
-    
+function createGlobalNewsCard(article) {
+    const card = document.createElement('article');
+    card.className = 'sw-news-entry';
+
     const titleElement = document.createElement('h5');
-    titleElement.textContent = article.title;
-    
+    titleElement.textContent = article.title || 'Untitled';
+
     const descriptionElement = document.createElement('p');
-    descriptionElement.textContent = article.description;
-    
+    descriptionElement.textContent = article.description || '';
+
     const metaElement = document.createElement('div');
-    metaElement.className = 'global-card-meta';
-    metaElement.innerHTML = `
-        <span>${article.source} • ${formatDate(article.published_at)}</span>
-        <a href="${article.url}" target="_blank" class="global-btn-link" onclick="event.stopPropagation()">Read Article</a>
-    `;
-    
-    card.appendChild(titleElement);
-    card.appendChild(descriptionElement);
-    card.appendChild(metaElement);
-    
-    // Initial state for entrance animation
-    card.style.opacity = '0';
-    card.style.transform = 'translateY(40px) scale(0.95)';
-    
+    metaElement.className = 'sw-news-meta';
+    const metaText = document.createElement('span');
+    metaText.textContent = `${article.source || 'Source'} · ${formatDate(article.published_at)}`;
+    const link = document.createElement('a');
+    link.href = article.url || '#';
+    link.target = '_blank';
+    link.rel = 'noopener noreferrer';
+    link.className = 'sw-news-link';
+    link.textContent = 'Read';
+    metaElement.append(metaText, link);
+
+    card.append(titleElement, descriptionElement, metaElement);
     return card;
 }
 
@@ -930,7 +636,7 @@ function displayLiteratureContext(ragContext) {
     if (ragContext && ragContext.sources) {
         // Create a grid container like the features section
         const gridContainer = document.createElement('div');
-        gridContainer.className = 'features-grid literature-grid';
+        gridContainer.className = 'literature-grid';
         
         ragContext.sources.forEach((source, index) => {
             const card = createLiteratureCard(source, index);
@@ -952,6 +658,9 @@ function displayReferences(data) {
     const allSources = [];
     
     // Add global news
+    if (data.analysis.rag_context && data.analysis.rag_context.company_news) {
+        allSources.push(...data.analysis.rag_context.company_news);
+    }
     if (data.analysis.rag_context && data.analysis.rag_context.global_news) {
         allSources.push(...data.analysis.rag_context.global_news);
     }
@@ -977,64 +686,83 @@ function displayReferences(data) {
     }
 }
 
-// Create Literature Card
+function escapeHtml(text) {
+    if (text == null) return '';
+    return String(text)
+        .replace(/&/g, '&amp;')
+        .replace(/</g, '&lt;')
+        .replace(/>/g, '&gt;')
+        .replace(/"/g, '&quot;');
+}
+
+// Create Literature Card (DOM only — avoids broken inline onerror HTML)
 function createLiteratureCard(source, index) {
-    const card = document.createElement('div');
-    card.className = 'feature-card literature-feature-card';
-    card.style.animationDelay = `${index * 0.1}s`;
-    card.setAttribute('data-aos', 'fade-up');
-    card.setAttribute('data-aos-delay', index * 100);
-    
-    // Format the book name and get the image
+    const card = document.createElement('article');
+    card.className = 'literature-feature-card';
+
     const formattedBookName = formatBookName(source.book);
     const bookImage = getBookImage(source.book);
-    
-    // Truncate text preview at exactly 200 characters
     const maxTextLength = 200;
-    const truncatedText = source.text_preview && source.text_preview.length > maxTextLength 
-        ? source.text_preview.substring(0, maxTextLength) + '...' 
-        : source.text_preview || '';
-    
-    // Create the card content
+    const truncatedText =
+        source.text_preview && source.text_preview.length > maxTextLength
+            ? `${source.text_preview.substring(0, maxTextLength)}…`
+            : source.text_preview || '';
+
+    const iconWrap = document.createElement('div');
+    iconWrap.className = 'literature-icon';
+
     if (bookImage) {
-        card.innerHTML = `
-            <div class="literature-icon">
-                <img src="${bookImage}" alt="${formattedBookName}" class="book-feature-image" 
-                     onerror="this.style.display='none'; this.parentElement.innerHTML='<i class=\\"fas fa-book\\"></i>';">
-            </div>
-            <h4 class="book-title" title="${formattedBookName}">${formattedBookName}</h4>
-            <div class="book-reference">
-                <small class="chapter-info">Chapter: ${source.chapter}</small>
-                <small class="page-info">Page: ${source.page}</small>
-            </div>
-            <p class="book-excerpt" title="${source.text_preview || ''}">${truncatedText}</p>
-            <div class="relevance-indicator">
-                <span class="relevance-score">${Math.round((source.relevance_score || 0) * 100)}% relevant</span>
-            </div>
-        `;
-        
-        // Debug logging
-        console.log(`Book: "${source.book}" -> Formatted: "${formattedBookName}" -> Image: "${bookImage}"`);
+        const img = document.createElement('img');
+        img.className = 'book-feature-image';
+        img.src = bookImage;
+        img.alt = '';
+        img.loading = 'lazy';
+        img.decoding = 'async';
+        img.addEventListener('error', () => {
+            img.remove();
+            const fallback = document.createElement('i');
+            fallback.className = 'fas fa-book';
+            fallback.setAttribute('aria-hidden', 'true');
+            iconWrap.appendChild(fallback);
+        });
+        iconWrap.appendChild(img);
     } else {
-        card.innerHTML = `
-            <div class="literature-icon">
-                <i class="fas fa-book"></i>
-            </div>
-            <h4 class="book-title" title="${formattedBookName}">${formattedBookName}</h4>
-            <div class="book-reference">
-                <small class="chapter-info">Chapter: ${source.chapter}</small>
-                <small class="page-info">Page: ${source.page}</small>
-            </div>
-            <p class="book-excerpt" title="${source.text_preview || ''}">${truncatedText}</p>
-            <div class="relevance-indicator">
-                <span class="relevance-score">${Math.round((source.relevance_score || 0) * 100)}% relevant</span>
-            </div>
-        `;
-        
-        // Debug logging
-        console.log(`No image found for book: "${source.book}" -> Formatted: "${formattedBookName}"`);
+        const fallback = document.createElement('i');
+        fallback.className = 'fas fa-book';
+        fallback.setAttribute('aria-hidden', 'true');
+        iconWrap.appendChild(fallback);
     }
-    
+
+    const body = document.createElement('div');
+    body.className = 'literature-card-body';
+
+    const title = document.createElement('h4');
+    title.className = 'book-title';
+    title.textContent = formattedBookName;
+
+    const ref = document.createElement('div');
+    ref.className = 'book-reference';
+    const ch = document.createElement('span');
+    ch.className = 'chapter-info';
+    ch.textContent = source.chapter ? `Chapter: ${source.chapter}` : '';
+    const pg = document.createElement('span');
+    pg.className = 'page-info';
+    pg.textContent = source.page != null ? `Page: ${source.page}` : '';
+    ref.append(ch, pg);
+
+    const excerpt = document.createElement('p');
+    excerpt.className = 'book-excerpt';
+    excerpt.textContent = truncatedText;
+
+    const rel = document.createElement('div');
+    rel.className = 'relevance-indicator';
+    const score = document.createElement('span');
+    score.className = 'relevance-score';
+    score.textContent = `${Math.round((source.relevance_score || 0) * 100)}% match`;
+    rel.appendChild(score);
+
+    body.append(title, ref, excerpt, rel);
+    card.append(iconWrap, body);
     return card;
 }
 
@@ -1219,6 +947,7 @@ function resetLoadingState() {
         loadingState.style.display = 'none';
     }
     
+    stopLoadingElapsedTimer();
     appState.isLoading = false;
     appState.currentStep = 0;
 }
@@ -1231,31 +960,74 @@ function hideResultsSections() {
     // Hide individual sections
     const sections = [
         '.price-performance-section',
-        '.global-context-section', 
+        '.company-context-section',
+        '.global-context-section',
         '.literature-insights-section',
         '.sources-references-section'
     ];
     
     sections.forEach(selector => {
-        const section = document.querySelector(selector);
-        if (section) {
+        document.querySelectorAll(selector).forEach((section) => {
             section.classList.remove('show');
-        }
+        });
     });
+
     
     // Hide main results content
     const resultsContent = document.getElementById('resultsContent');
-    if (resultsContent) {
-        resultsContent.style.display = 'none';
+    if (resultsContent) resultsContent.style.display = 'none';
+    const reportDocument = document.getElementById('reportDocument');
+    if (reportDocument) reportDocument.style.display = 'none';
+}
+
+function clearAnalysisError() {
+    const el = document.getElementById('analysisError');
+    if (!el) return;
+    el.hidden = true;
+    el.textContent = '';
+}
+
+function friendlyAnalysisError(error) {
+    const raw = (error && error.message) ? String(error.message) : '';
+    if (raw.includes('HTTP error')) {
+        return 'The analysis request failed. Check your connection and try again. If this persists, the server or RAG API may be down.';
+    }
+    if (raw.toLowerCase().includes('timeout') || raw.includes('504')) {
+        return 'The request timed out—often a cold start on book search. Wait a moment and run the report again.';
+    }
+    if (raw.length > 0 && raw.length < 200 && !raw.startsWith('Failed to fetch')) {
+        return raw;
+    }
+    return 'Something went wrong while building the report. Check the ticker and try again.';
+}
+
+function showDeskError(message, { exitResults = false } = {}) {
+    const resultsSection = document.getElementById('resultsSection');
+    const loadingState = document.getElementById('loadingState');
+    const errorEl = document.getElementById('analysisError');
+
+    if (exitResults) {
+        if (loadingState) loadingState.style.display = 'none';
+        if (resultsSection) resultsSection.style.display = 'none';
+    }
+
+    if (errorEl) {
+        errorEl.textContent = message;
+        errorEl.hidden = false;
+    }
+
+    const masthead = document.getElementById('masthead');
+    if (masthead) {
+        masthead.scrollIntoView({ behavior: 'smooth', block: 'start' });
+    }
+    const input = document.getElementById('tickerInput');
+    if (input) {
+        setTimeout(() => input.focus({ preventScroll: true }), 350);
     }
 }
 
 function showError(message) {
-    showNotification(message, 'error');
-    
-    // Hide loading state
-    document.getElementById('loadingState').style.display = 'none';
-    document.getElementById('resultsSection').style.display = 'none';
+    showDeskError(message, { exitResults: true });
 }
 
 function showNotification(message, type = 'info') {
@@ -1369,12 +1141,12 @@ const notificationStyles = `
     to { opacity: 1; transform: translateY(0); }
 }
 
-/* Caching Indicator */
+/* Dev demo indicator */
 .caching-indicator {
     position: fixed;
     bottom: 20px;
     left: 20px;
-    background: ${appState.cachingEnabled ? '#00b894' : '#e17055'};
+    background: #1e40af;
     color: white;
     padding: 8px 16px;
     border-radius: 20px;
@@ -1397,52 +1169,22 @@ const styleElement = document.createElement('style');
 styleElement.textContent = notificationStyles;
 document.head.appendChild(styleElement);
 
-// Toggle caching (for when you want to switch back to live API)
-function toggleCaching(enabled) {
-    appState.cachingEnabled = enabled;
-    console.log(`Caching ${enabled ? 'enabled' : 'disabled'}`);
-    
-    // Update the persistent indicator
-    showCachingIndicator();
-    
-    // Show temporary notification
-    showNotification(
-        `Caching ${enabled ? 'enabled' : 'disabled'}. ${enabled ? 'Using cached data for popular tickers.' : 'Making live API calls.'}`,
-        enabled ? 'success' : 'warning'
-    );
-}
-
-// Show caching indicator
-function showCachingIndicator() {
-    // Remove existing indicator
+function showDemoIndicator() {
+    if (!appState.demoUi) return;
     const existing = document.querySelector('.caching-indicator');
     if (existing) existing.remove();
-    
+
     const indicator = document.createElement('div');
     indicator.className = 'caching-indicator';
-    indicator.innerHTML = `
-        <i class="fas fa-${appState.cachingEnabled ? 'database' : 'wifi'}"></i>
-        ${appState.cachingEnabled ? 'Cache ON' : 'Live API'}
-    `;
-    indicator.style.background = appState.cachingEnabled ? '#00b894' : '#e17055';
-    
-    indicator.addEventListener('click', () => {
-        toggleCaching(!appState.cachingEnabled);
-    });
-    
+    indicator.setAttribute('role', 'status');
+    indicator.innerHTML = '<i class="fas fa-flask"></i> Demo MSFT / AAPL';
     document.body.appendChild(indicator);
 }
 
-// Caching indicator disabled for production
-
 // Developer convenience functions (available in console)
 window.StockWellness = {
-    toggleCaching: (enabled) => toggleCaching(enabled),
-    enableCaching: () => toggleCaching(true),
-    disableCaching: () => toggleCaching(false),
-    showCachedTickers: () => {
-        console.log('Available cached tickers:', Object.keys(cachedResults));
-        return Object.keys(cachedResults);
-    },
+    preview: (ticker = 'MSFT') => startAnalysis(String(ticker).toUpperCase()),
+    demoTickers: () => Array.from(DEMO_TICKERS),
+    reloadFixtures: () => loadDemoReports(),
     currentState: () => appState
 }; 

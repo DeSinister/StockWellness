@@ -9,7 +9,7 @@ An end-to-end Flask web application that uses Retrieval-Augmented Generation (RA
 - **AI-Powered Analysis**: Uses OpenAI GPT-4 to analyze data and provide BUY/HOLD/SELL recommendations
 - **Interactive Charts**: Beautiful price visualization using Plotly
 - **Smart Caching**: Reduces API calls and improves performance with built-in caching
-- **Responsive Design**: Modern UI built with Bootstrap 5
+- **Report UI (v3)**: Landing desk + scrollable equity brief — see `DESIGN.md` and `static/css/report-ui.css`
 - **Popular Tickers**: Quick access to commonly analyzed stocks
 - **Confidence Scoring**: AI provides confidence levels for its recommendations
 
@@ -40,6 +40,15 @@ An end-to-end Flask web application that uses Retrieval-Augmented Generation (RA
 - **Interactive Charts**: Plotly-powered price history charts
 - **Responsive Design**: Works on desktop and mobile
 - **Real-time Updates**: Live data integration
+
+## UI development (canonical v3)
+
+```bash
+PORT=5055 FLASK_DEBUG=true ./stockwellness_env/bin/python app.py
+```
+
+- Open **`http://127.0.0.1:5055/?preview=MSFT`** — instant demo report for layout work (`static/fixtures/demo-reports.json`).
+- Production uses live APIs; set `USE_DEMO_ANALYSIS=0` to force live calls even in debug.
 
 ## 🐳 Docker Deployment
 
@@ -154,9 +163,11 @@ StockWellness/
 │   └── index.html        # Main page
 └── static/
     ├── css/
-    │   └── style.css     # Custom styles
+    │   └── report-ui.css # Canonical UI (v3 desk + brief)
+    ├── fixtures/
+    │   └── demo-reports.json  # MSFT/AAPL sample reports for UI dev
     └── js/
-        └── script.js     # Custom JavaScript
+        └── script.js     # Analyze flow + report rendering
 ```
 
 

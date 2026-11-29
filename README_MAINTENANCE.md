@@ -27,6 +27,19 @@
 - `Dockerfile` - Container configuration for Render
 - `utils/llm_client_lambda_api.py` - AWS Lambda integration
 
+### Environment variables (Render / local `.env`)
+
+| Variable | Purpose |
+|----------|---------|
+| `ANTHROPIC_API_KEY` | Claude analysis + news theme summarization |
+| `FINNHUB_API_KEY` | Company-specific news by ticker |
+| `TAVILY_API_KEY` | Primary global/macro news search |
+| `NEW_NEWS_API_KEY` or `NEWS_API_KEY` | NewsData.io fallback if Tavily fails |
+| `STOCKWELLNESS_SEMANTIC_API_URL` | Book RAG API Gateway URL (optional override) |
+| `SECRET_KEY` | Flask session secret |
+
+Smoke test news keys: `python test_news_apis.py`
+
 ### Data Files
 - `extracted_books_final.json` - Clean book data (43 chunks)
 - Source of truth for regenerating S3 data
