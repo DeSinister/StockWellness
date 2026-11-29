@@ -36,27 +36,64 @@
 
         <section class="sw-about-block sw-about-block--figure" id="about-architecture">
             <h2 class="sw-about-h2">How it runs</h2>
-            <p class="sw-about-muted">Parallel Yahoo · Finnhub · Tavily · Lambda RAG → Claude themes + synthesis → sections I–VI on Home.</p>
-            <figure class="sw-about-arch">
-                <button type="button" class="sw-about-arch-hit" data-about-arch-open aria-haspopup="dialog"
-                        aria-controls="about-arch-dialog">
-                    <img src="{{ url_for('static', filename='images/stockwellness-pipeline-v3.svg', v='sw3-live4') }}"
-                         alt="Pipeline diagram: Yahoo Finance, Finnhub, Tavily, AWS Lambda RAG, and Claude to report UI"
-                         width="1120" height="640"
-                         loading="eager" decoding="async">
-                    <span class="sw-about-arch-zoom">View full diagram</span>
-                </button>
-                <figcaption>Click to zoom. Brand marks are stylistic; sources are named in each report section.</figcaption>
+            <p class="sw-about-muted">Same order as <code>/analyze</code> in production: parallel news + market data, then themes, RAG, synthesis.</p>
+            <figure class="sw-about-algo" role="group" aria-label="Analysis pipeline from ticker to report">
+                <ol class="sw-about-algo-steps">
+                    <li class="sw-about-algo-step">
+                        <span class="sw-about-algo-tag">Entry</span>
+                        <p class="sw-about-algo-title">POST <code>/analyze</code></p>
+                        <p class="sw-about-algo-desc">Ticker in from the home command bar.</p>
+                    </li>
+                    <li class="sw-about-algo-step sw-about-algo-step--fan">
+                        <span class="sw-about-algo-tag">Parallel fetch</span>
+                        <ul class="sw-about-algo-sources">
+                            <li class="sw-about-algo-pill sw-about-algo-pill--yahoo">
+                                <span class="sw-about-algo-brand">Yahoo Finance</span>
+                                Fundamentals, Street targets, 6M price history
+                            </li>
+                            <li class="sw-about-algo-pill sw-about-algo-pill--finnhub">
+                                <span class="sw-about-algo-brand">Finnhub</span>
+                                Company headlines for the ticker
+                            </li>
+                            <li class="sw-about-algo-pill sw-about-algo-pill--tavily">
+                                <span class="sw-about-algo-brand">Tavily</span>
+                                Macro / sector brief
+                                <span class="sw-about-algo-note">NewsData fallback if Tavily fails</span>
+                            </li>
+                        </ul>
+                    </li>
+                    <li class="sw-about-algo-step">
+                        <span class="sw-about-algo-tag">Pack</span>
+                        <p class="sw-about-algo-title">Context bundle</p>
+                        <p class="sw-about-algo-desc">Valuation, price stats from OHLC, company + global news, macro brief.</p>
+                    </li>
+                    <li class="sw-about-algo-step">
+                        <span class="sw-about-algo-tag">Claude</span>
+                        <p class="sw-about-algo-title">Investment themes</p>
+                        <p class="sw-about-algo-desc">News distilled into a short query for book search.</p>
+                    </li>
+                    <li class="sw-about-algo-step">
+                        <span class="sw-about-algo-tag">Lambda RAG</span>
+                        <p class="sw-about-algo-title">Book excerpts</p>
+                        <p class="sw-about-algo-desc">Semantic search over six investing texts on S3; scores + snippets.</p>
+                    </li>
+                    <li class="sw-about-algo-step">
+                        <span class="sw-about-algo-tag">Claude</span>
+                        <p class="sw-about-algo-title">Recommendation JSON</p>
+                        <p class="sw-about-algo-desc">BUY/HOLD/SELL, rationale, factors, risks, target, references.</p>
+                    </li>
+                    <li class="sw-about-algo-step sw-about-algo-step--out">
+                        <span class="sw-about-algo-tag">UI</span>
+                        <p class="sw-about-algo-title">Scrollable report</p>
+                        <p class="sw-about-algo-desc">Sections I–VI on Home; Plotly chart; named source per block.</p>
+                    </li>
+                </ol>
+                <figcaption>Same sequence as <code>utils/llm_client_lambda_api.py</code> — not the legacy two-agent sketch.</figcaption>
             </figure>
-            <dialog class="sw-about-dialog" id="about-arch-dialog" aria-labelledby="about-arch-dialog-title">
-                <div class="sw-about-dialog-inner">
-                    <header class="sw-about-dialog-head">
-                        <h2 id="about-arch-dialog-title" class="sw-about-dialog-title">System architecture</h2>
-                        <button type="button" class="sw-about-dialog-close" data-about-arch-close aria-label="Close">Close</button>
-                    </header>
-                    <img src="{{ url_for('static', filename='images/stockwellness-pipeline-v3.svg', v='sw3-live4') }}" alt="" width="1120" height="640">
-                </div>
-            </dialog>
+            <p class="sw-about-muted sw-about-arch-legacy">
+                Legacy hand-drawn diagram (pre–Finnhub/Tavily):
+                <a href="{{ url_for('static', filename='images/stock_wellness_architecture.png') }}">stock_wellness_architecture.png</a>
+            </p>
         </section>
 
         <section class="sw-about-block" id="about-pipeline">

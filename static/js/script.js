@@ -1193,7 +1193,6 @@ function showDemoIndicator() {
 
 function setupAboutPage() {
     setupAboutScrollSpy();
-    setupAboutArchDialog();
 }
 
 function setupAboutScrollSpy() {
@@ -1229,22 +1228,6 @@ function setupAboutScrollSpy() {
 
     sections.forEach((s) => observer.observe(s));
     setActive(sections[0].id);
-}
-
-function setupAboutArchDialog() {
-    const opener = document.querySelector('[data-about-arch-open]');
-    const dialog = document.getElementById('about-arch-dialog');
-    if (!opener || !dialog || typeof dialog.showModal !== 'function') return;
-
-    const closers = dialog.querySelectorAll('[data-about-arch-close]');
-    opener.addEventListener('click', () => dialog.showModal());
-    closers.forEach((el) => el.addEventListener('click', () => dialog.close()));
-    dialog.addEventListener('click', (e) => {
-        const rect = dialog.querySelector('.sw-about-dialog-inner')?.getBoundingClientRect();
-        if (rect && (e.clientX < rect.left || e.clientX > rect.right || e.clientY < rect.top || e.clientY > rect.bottom)) {
-            dialog.close();
-        }
-    });
 }
 
 // Developer convenience functions (available in console)

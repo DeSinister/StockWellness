@@ -1324,116 +1324,129 @@ h1, h2, h3, .sw-brief-headline { font-family: var(--sw-serif); font-weight: 600;
     padding-top: 0;
 }
 
-.sw-about-arch {
+/* About — v1 pipeline (build plan flow, not legacy art) */
+.sw-about-algo {
     margin: 0;
-}
-
-.sw-about-arch-hit {
-    display: block;
-    position: relative;
-    width: 100%;
-    padding: 0;
+    padding: 1.25rem 1.35rem 1rem;
     border: 1px solid var(--sw-rule);
     background: #fafafa;
-    cursor: zoom-in;
-    font: inherit;
-    text-align: left;
-    border-radius: 4px;
-    overflow: hidden;
 }
 
-.sw-about-arch-hit img {
-    display: block;
-    width: 100%;
-    height: auto;
-    vertical-align: middle;
+.sw-about-algo-steps {
+    list-style: none;
+    margin: 0;
+    padding: 0;
+    display: flex;
+    flex-direction: column;
+    gap: 0;
+    max-width: 40rem;
 }
 
-.sw-about-arch-hit:hover,
-.sw-about-arch-hit:focus-visible {
-    border-color: #93c5fd;
-    outline: none;
-    box-shadow: 0 16px 40px rgba(15, 23, 42, 0.1);
+.sw-about-algo-step {
+    position: relative;
+    padding: 0.85rem 0 0.85rem 1.35rem;
+    border-left: 2px solid #cbd5e1;
 }
 
-.sw-about-arch-hit:focus-visible {
-    outline: 2px solid var(--sw-accent);
-    outline-offset: 2px;
-}
-
-.sw-about-arch-zoom {
+.sw-about-algo-step::before {
+    content: "";
     position: absolute;
-    right: 0.75rem;
-    bottom: 0.75rem;
-    padding: 0.35rem 0.65rem;
-    font-size: 0.8125rem;
-    font-weight: 600;
-    color: var(--sw-ink);
-    background: rgba(255, 255, 255, 0.92);
-    border: 1px solid var(--sw-rule);
-    border-radius: 4px;
+    left: -6px;
+    top: 1.1rem;
+    width: 10px;
+    height: 10px;
+    border-radius: 50%;
+    background: var(--sw-paper);
+    border: 2px solid var(--sw-accent);
 }
 
-.sw-about-arch figcaption {
-    margin-top: 0.75rem;
-    font-size: 0.875rem;
+.sw-about-algo-step:last-child {
+    border-left-color: transparent;
+}
+
+.sw-about-algo-tag {
+    display: inline-block;
+    margin-bottom: 0.25rem;
+    font-size: 0.6875rem;
+    font-weight: 700;
+    text-transform: uppercase;
+    letter-spacing: 0.07em;
+    color: var(--sw-accent);
+}
+
+.sw-about-algo-title {
+    margin: 0 0 0.25rem;
+    font-family: var(--sw-serif);
+    font-size: 1.05rem;
+    font-weight: 700;
+    color: var(--sw-ink);
+}
+
+.sw-about-algo-desc {
+    margin: 0;
+    font-size: 0.9375rem;
+    line-height: 1.5;
     color: var(--sw-muted);
 }
 
-.sw-about-dialog {
+.sw-about-algo-sources {
+    list-style: none;
+    margin: 0.5rem 0 0;
     padding: 0;
-    border: none;
-    max-width: min(96vw, 72rem);
-    width: 100%;
-    background: transparent;
+    display: flex;
+    flex-direction: column;
+    gap: 0.5rem;
 }
 
-.sw-about-dialog::backdrop {
-    background: rgba(15, 23, 42, 0.72);
-}
-
-.sw-about-dialog-inner {
+.sw-about-algo-pill {
+    padding: 0.65rem 0.75rem;
+    font-size: 0.875rem;
+    line-height: 1.45;
+    color: var(--sw-ink);
     background: var(--sw-paper);
     border: 1px solid var(--sw-rule);
-    border-radius: 8px;
-    overflow: hidden;
-    box-shadow: 0 24px 64px rgba(0, 0, 0, 0.35);
 }
 
-.sw-about-dialog-head {
-    display: flex;
-    align-items: center;
-    justify-content: space-between;
-    gap: 1rem;
-    padding: 0.75rem 1rem;
-    border-bottom: 1px solid var(--sw-rule);
+.sw-about-algo-brand {
+    display: inline-block;
+    margin-right: 0.5rem;
+    padding: 0.15rem 0.45rem;
+    border-radius: 4px;
+    font-size: 0.6875rem;
+    font-weight: 800;
+    letter-spacing: 0.03em;
+    text-transform: uppercase;
+    vertical-align: baseline;
+    color: #fff;
 }
 
-.sw-about-dialog-title {
-    margin: 0;
-    font-family: var(--sw-serif);
-    font-size: 1.1rem;
-}
+.sw-about-algo-pill--yahoo .sw-about-algo-brand { background: #6001d2; }
+.sw-about-algo-pill--finnhub .sw-about-algo-brand { background: #00a651; }
+.sw-about-algo-pill--tavily .sw-about-algo-brand { background: #0d9488; }
 
-.sw-about-dialog-close {
-    padding: 0.4rem 0.75rem;
-    border: 1px solid var(--sw-rule);
-    border-radius: 6px;
-    background: #f8fafc;
-    font: inherit;
-    font-size: 0.875rem;
-    font-weight: 600;
-    cursor: pointer;
-}
-
-.sw-about-dialog-close:hover {
-    background: #fff;
-}
-
-.sw-about-dialog-inner > img {
+.sw-about-algo-note {
     display: block;
-    width: 100%;
-    height: auto;
+    margin-top: 0.35rem;
+    font-size: 0.8125rem;
+    color: var(--sw-muted);
+    font-style: italic;
+}
+
+.sw-about-algo-step--out .sw-about-algo-title {
+    color: var(--sw-accent);
+}
+
+.sw-about-algo figcaption {
+    margin: 1rem 0 0;
+    padding-top: 0.75rem;
+    border-top: 1px solid var(--sw-rule);
+    font-size: 0.8125rem;
+    color: var(--sw-muted);
+}
+
+.sw-about-arch-legacy {
+    margin-top: 1rem;
+    font-size: 0.8125rem;
 }
 
 .sw-about-map {
