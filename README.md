@@ -47,8 +47,8 @@ An end-to-end Flask web application that uses Retrieval-Augmented Generation (RA
 PORT=5055 FLASK_DEBUG=true ./stockwellness_env/bin/python app.py
 ```
 
-- Open **`http://127.0.0.1:5055/?preview=MSFT`** — instant demo report for layout work (`static/fixtures/demo-reports.json`).
-- Production uses live APIs; set `USE_DEMO_ANALYSIS=0` to force live calls even in debug.
+- Open **`http://127.0.0.1:5055/?preview=MSFT`** — auto-runs MSFT (fixtures locally when `FLASK_DEBUG=true`; live APIs on Render).
+- Production: leave `FLASK_DEBUG=False` and do not set `USE_DEMO_ANALYSIS=1`. `?preview=` only pre-fills the ticker; it does not force client fixtures.
 
 ## 🐳 Docker Deployment
 

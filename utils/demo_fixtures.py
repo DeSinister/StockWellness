@@ -26,6 +26,8 @@ def demo_enabled() -> bool:
         return False
     if flag in ("1", "true", "yes", "on"):
         return True
+    if os.getenv("FLASK_ENV", "").strip().lower() == "production":
+        return False
     return os.getenv("FLASK_DEBUG", "").strip().lower() in ("1", "true", "yes")
 
 

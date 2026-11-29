@@ -51,11 +51,11 @@ function getLocalDemoReport(ticker) {
 async function initializeApp() {
     const cfg = window.SW_CONFIG || {};
     const params = new URLSearchParams(window.location.search);
-    appState.demoUi = Boolean(cfg.demoUi) || params.has('demo') || params.has('preview');
+    appState.demoUi = Boolean(cfg.demoUi);
     if (appState.demoUi) {
         await loadDemoReports();
         showDemoIndicator();
-        console.log('🎨 Demo UI: MSFT / AAPL fixtures — open ?preview=MSFT to auto-run');
+        console.log('🎨 Demo fixtures enabled (USE_DEMO_ANALYSIS / FLASK_DEBUG)');
     } else {
         console.log('📡 Live analysis mode');
     }
