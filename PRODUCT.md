@@ -31,7 +31,7 @@ Truthfully combines **live APIs + semantic book search + LLM synthesis** in one 
 ## Operating Context
 
 - **Home (`/`):** enter ticker → POST `/analyze` → inline report sections.
-- **About (`/about`):** creator, architecture diagram, pipeline story (UI not yet aligned with report world).
+- **About (`/about`):** creator, pipeline, architecture diagram, stack — same report UI as home.
 - **Env:** `ANTHROPIC_API_KEY`, `FINNHUB_API_KEY`, `TAVILY_API_KEY`, news fallbacks; RAG via `STOCKWELLNESS_SEMANTIC_API_URL` (Lambda).
 - **Cold paths:** first RAG call may take 30–90s+; loading copy must state that.
 

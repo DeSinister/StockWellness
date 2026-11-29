@@ -63,6 +63,9 @@ async function initializeApp() {
     setupTickerChips();
     setupInteractiveElements();
     setupScrollAnimations();
+    if (document.body.classList.contains('sw-page-about')) {
+        setupAboutPage();
+    }
 
     const preview = (cfg.previewTicker || params.get('preview') || '').toUpperCase();
     if (preview && DEMO_TICKERS.has(preview)) {
@@ -75,6 +78,7 @@ async function initializeApp() {
 // Setup Form Handlers
 function setupFormHandlers() {
     const form = document.getElementById('analysisForm');
+    if (!form) return;
     const tickerInput = document.getElementById('tickerInput');
     const analyzeBtn = form.querySelector('.btn-analyze');
     
@@ -1179,6 +1183,62 @@ function showDemoIndicator() {
     indicator.setAttribute('role', 'status');
     indicator.innerHTML = '<i class="fas fa-flask"></i> Demo MSFT / AAPL';
     document.body.appendChild(indicator);
+}
+
+function setupAboutPage() {
+    setupAboutScrollSpy();
+    setupAboutArchDialog();
+}
+
+function setupAboutScrollSpy() {
+    const tocLinks = document.querySelectorAll('.sw-about-toc a[href^="#"]');
+    if (!tocLinks.length) return;
+
+    const sectionIds = Array.from(tocLinks)
+        .map((a) => a.getAttribute('href').slice(1))
+        .filter(Boolean);
+    const sections = sectionIds
+        .map((id) => document.getElementById(id))
+        .filter(Boolean);
+    if (!sections.length) return;
+
+  const setActive = (id) => {
+        tocLinks.forEach((link) => {
+            const match = link.getAttribute('href') === `#${id}`;
+            link.classList.toggle('is-active', match);
+            if (match) link.setAttribute('aria-current', 'location');
+            else link.removeAttribute('aria-current');
+        });
+    };
+
+    const observer = new IntersectionObserver(
+        (entries) => {
+            const visible = entries
+                .filter((e) => e.isIntersecting)
+                .sort((a, b) => b.intersectionRatio - a.intersectionRatio)[0];
+            if (visible && visible.target.id) setActive(visible.target.id);
+        },
+        { rootMargin: '-20% 0px -55% 0px', threshold: [0.12, 0.35, 0.6] }
+    );
+
+    sections.forEach((s) => observer.observe(s));
+    setActive(sections[0].id);
+}
+
+function setupAboutArchDialog() {
+    const opener = document.querySelector('[data-about-arch-open]');
+    const dialog = document.getElementById('about-arch-dialog');
+    if (!opener || !dialog || typeof dialog.showModal !== 'function') return;
+
+    const closers = dialog.querySelectorAll('[data-about-arch-close]');
+    opener.addEventListener('click', () => dialog.showModal());
+    closers.forEach((el) => el.addEventListener('click', () => dialog.close()));
+    dialog.addEventListener('click', (e) => {
+        const rect = dialog.querySelector('.sw-about-dialog-inner')?.getBoundingClientRect();
+        if (rect && (e.clientX < rect.left || e.clientX > rect.right || e.clientY < rect.top || e.clientY > rect.bottom)) {
+            dialog.close();
+        }
+    });
 }
 
 // Developer convenience functions (available in console)

@@ -51,7 +51,7 @@ After analyze: one paper column, sections **I–VI**:
 ### Shared chrome
 
 - Fixed nav + page shell with footer pinned to bottom.
-- About: partial `sw-page-about` token overrides (full About restyle still backlog).
+- About (`/about`): navy rail + reading column; hero architecture diagram (zoom dialog), pipeline map links to demo, scrollable book shelf.
 
 ## Motion
 
