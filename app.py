@@ -50,8 +50,8 @@ POPULAR_TICKERS = [
 def index():
     """Main page with stock analysis form"""
     try:
-        preview = request.args.get('preview', '').upper().strip()
-        if preview and preview not in DEMO_TICKERS:
+        preview = (request.args.get('preview') or request.args.get('ticker') or '').upper().strip()
+        if preview and (len(preview) > 10 or not preview.isalpha()):
             preview = ''
         return render_template(
             'index.html',

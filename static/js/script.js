@@ -67,11 +67,14 @@ async function initializeApp() {
         setupAboutPage();
     }
 
-    const preview = (cfg.previewTicker || params.get('preview') || '').toUpperCase();
-    if (preview && DEMO_TICKERS.has(preview)) {
+    const previewRaw = (cfg.previewTicker || params.get('preview') || params.get('ticker') || '').toUpperCase().trim();
+    const preview = /^[A-Z]{1,10}$/.test(previewRaw) ? previewRaw : '';
+    if (preview) {
         const input = document.getElementById('tickerInput');
-        if (input) input.value = preview === 'DEMO' ? 'MSFT' : preview;
-        startAnalysis(preview === 'DEMO' ? 'MSFT' : preview);
+        if (input) input.value = preview;
+        requestAnimationFrame(() => {
+            startAnalysis(preview);
+        });
     }
 }
 
@@ -189,14 +192,16 @@ function showLoadingState() {
     
     // Show results section
     const reportDocument = document.getElementById('reportDocument');
-    resultsSection.style.display = 'block';
-    loadingState.style.display = 'flex';
+    if (resultsSection) resultsSection.style.display = 'block';
+    if (loadingState) loadingState.style.display = 'flex';
     if (reportDocument) reportDocument.style.display = 'none';
     if (resultsContent) resultsContent.style.display = 'none';
     
     // Update button state
-    analyzeBtn.classList.add('loading');
-    analyzeBtn.disabled = true;
+    if (analyzeBtn) {
+        analyzeBtn.classList.add('loading');
+        analyzeBtn.disabled = true;
+    }
     
 }
 
@@ -934,7 +939,8 @@ function animateFloatingElements() {
 // Utility Functions
 function scrollToResults() {
     const resultsSection = document.getElementById('resultsSection');
-    resultsSection.scrollIntoView({ behavior: 'smooth', block: 'start' });
+    if (!resultsSection) return;
+  resultsSection.scrollIntoView({ behavior: 'smooth', block: 'start' });
 }
 
 // Reset Loading State

@@ -30,23 +30,23 @@
                 few minutes—not investment advice.
             </p>
             <p class="sw-about-cta">
-                <a href="/?preview=MSFT">Open Home and run MSFT →</a>
+                <a href="{{ url_for('index', ticker='MSFT') }}">Open Home and run MSFT →</a>
             </p>
         </header>
 
         <section class="sw-about-block sw-about-block--figure" id="about-architecture">
             <h2 class="sw-about-h2">How it runs</h2>
-            <p class="sw-about-muted">Ticker in → parallel data + RAG → one JSON payload → the scrollable report on Home.</p>
+            <p class="sw-about-muted">Parallel Yahoo · Finnhub · Tavily · Lambda RAG → Claude themes + synthesis → sections I–VI on Home.</p>
             <figure class="sw-about-arch">
                 <button type="button" class="sw-about-arch-hit" data-about-arch-open aria-haspopup="dialog"
                         aria-controls="about-arch-dialog">
-                    <img src="{{ url_for('static', filename='images/stock_wellness_architecture.png') }}"
-                         alt="Architecture flow: Yahoo and news APIs, RAG over investing books, Claude synthesis to verdict"
-                         width="1200" height="675"
+                    <img src="{{ url_for('static', filename='images/stockwellness-pipeline-v3.svg') }}"
+                         alt="Pipeline diagram: Yahoo Finance, Finnhub, Tavily, AWS Lambda RAG, and Claude to report UI"
+                         width="1120" height="640"
                          loading="eager" decoding="async">
                     <span class="sw-about-arch-zoom">View full diagram</span>
                 </button>
-                <figcaption>Click or press Enter to zoom. Same pipeline powers every live and demo ticker.</figcaption>
+                <figcaption>Click to zoom. Brand marks are stylistic; sources are named in each report section.</figcaption>
             </figure>
             <dialog class="sw-about-dialog" id="about-arch-dialog" aria-labelledby="about-arch-dialog-title">
                 <div class="sw-about-dialog-inner">
@@ -54,7 +54,7 @@
                         <h2 id="about-arch-dialog-title" class="sw-about-dialog-title">System architecture</h2>
                         <button type="button" class="sw-about-dialog-close" data-about-arch-close aria-label="Close">Close</button>
                     </header>
-                    <img src="{{ url_for('static', filename='images/stock_wellness_architecture.png') }}" alt="" width="1200" height="675">
+                    <img src="{{ url_for('static', filename='images/stockwellness-pipeline-v3.svg') }}" alt="" width="1120" height="640">
                 </div>
             </dialog>
         </section>
@@ -63,27 +63,27 @@
             <h2 class="sw-about-h2">Pipeline → report sections</h2>
             <p class="sw-about-muted">Hover a stage to highlight it. Each block on Home names its source.</p>
             <div class="sw-about-map">
-                <a class="sw-about-map-stage" href="/?preview=MSFT#resultsSection" id="about-stage-yahoo">
+                <a class="sw-about-map-stage" href="{{ url_for('index', ticker='MSFT') }}" id="about-stage-yahoo">
                     <span class="sw-about-map-name">Yahoo</span>
                     <span class="sw-about-map-sec">Section II</span>
                     <span class="sw-about-map-desc">Fundamentals &amp; six-month price chart</span>
                 </a>
-                <a class="sw-about-map-stage" href="/?preview=MSFT#resultsSection" id="about-stage-finnhub">
+                <a class="sw-about-map-stage" href="{{ url_for('index', ticker='MSFT') }}" id="about-stage-finnhub">
                     <span class="sw-about-map-name">Finnhub</span>
                     <span class="sw-about-map-sec">Section III</span>
                     <span class="sw-about-map-desc">Issuer headlines with links</span>
                 </a>
-                <a class="sw-about-map-stage" href="/?preview=MSFT#resultsSection" id="about-stage-tavily">
+                <a class="sw-about-map-stage" href="{{ url_for('index', ticker='MSFT') }}" id="about-stage-tavily">
                     <span class="sw-about-map-name">Tavily</span>
                     <span class="sw-about-map-sec">Section IV</span>
                     <span class="sw-about-map-desc">Macro &amp; sector web context</span>
                 </a>
-                <a class="sw-about-map-stage" href="/?preview=MSFT#resultsSection" id="about-stage-rag">
+                <a class="sw-about-map-stage" href="{{ url_for('index', ticker='MSFT') }}" id="about-stage-rag">
                     <span class="sw-about-map-name">Lambda RAG</span>
                     <span class="sw-about-map-sec">Section V</span>
                     <span class="sw-about-map-desc">Book excerpts + similarity scores</span>
                 </a>
-                <a class="sw-about-map-stage" href="/?preview=MSFT#resultsSection" id="about-stage-claude">
+                <a class="sw-about-map-stage" href="{{ url_for('index', ticker='MSFT') }}" id="about-stage-claude">
                     <span class="sw-about-map-name">Claude</span>
                     <span class="sw-about-map-sec">Sections I &amp; VI</span>
                     <span class="sw-about-map-desc">Verdict, thesis, reference list</span>
