@@ -31,6 +31,14 @@ def demo_enabled() -> bool:
     return os.getenv("FLASK_DEBUG", "").strip().lower() in ("1", "true", "yes")
 
 
+def demo_banner_visible() -> bool:
+    """Desk banner only when demo fixtures are explicitly opted in."""
+    import os
+
+    flag = os.getenv("USE_DEMO_ANALYSIS", "").strip().lower()
+    return flag in ("1", "true", "yes", "on")
+
+
 def get_demo_report(ticker: str) -> dict | None:
     raw = (ticker or "").upper().strip()
     key = "MSFT" if raw == "DEMO" else raw

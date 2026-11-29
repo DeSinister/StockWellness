@@ -11,7 +11,7 @@ from dotenv import load_dotenv
 from utils.stock_api import StockAPI
 from utils.news_api import NewsAPI
 from utils.cache import SimpleCache
-from utils.demo_fixtures import demo_enabled, get_demo_report, DEMO_TICKERS
+from utils.demo_fixtures import demo_banner_visible, demo_enabled, get_demo_report, DEMO_TICKERS
 
 # Import LLMClient - use Lambda API for RAG
 from utils.llm_client_lambda_api import LambdaAPILLMClient as LLMClient
@@ -57,6 +57,7 @@ def index():
             'index.html',
             popular_tickers=POPULAR_TICKERS,
             demo_ui=demo_enabled(),
+            demo_banner=demo_banner_visible(),
             preview_ticker=preview,
         )
     except Exception as e:
