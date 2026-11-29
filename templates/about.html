@@ -37,6 +37,12 @@
         <section class="sw-about-block sw-about-block--figure" id="about-architecture">
             <h2 class="sw-about-h2">How it runs</h2>
             <p class="sw-about-muted">Same order as <code>/analyze</code> in production: parallel news + market data, then themes, RAG, synthesis.</p>
+            <figure class="sw-about-arch">
+                <img src="{{ url_for('static', filename='images/stockwellness-architecture-v1.svg', v='sw3-live6') }}"
+                     alt="v1 architecture: Yahoo, Finnhub, Tavily parallel fetch, pack, Claude themes, Lambda RAG, Claude verdict"
+                     width="960" height="520" loading="eager" decoding="async">
+                <figcaption>Diagram file: <code>static/images/stockwellness-architecture-v1.svg</code></figcaption>
+            </figure>
             <figure class="sw-about-algo" role="group" aria-label="Analysis pipeline from ticker to report">
                 <ol class="sw-about-algo-steps">
                     <li class="sw-about-algo-step">

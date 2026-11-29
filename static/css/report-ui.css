@@ -1324,6 +1324,24 @@ h1, h2, h3, .sw-brief-headline { font-family: var(--sw-serif); font-weight: 600;
     padding-top: 0;
 }
 
+.sw-about-arch {
+    margin: 0 0 1.25rem;
+}
+
+.sw-about-arch img {
+    display: block;
+    width: 100%;
+    height: auto;
+    border: 1px solid var(--sw-rule);
+    background: #fafafa;
+}
+
+.sw-about-arch figcaption {
+    margin-top: 0.5rem;
+    font-size: 0.8125rem;
+    color: var(--sw-muted);
+}
+
 /* About — v1 pipeline (build plan flow, not legacy art) */
 .sw-about-algo {
     margin: 0;
