@@ -1,7 +1,7 @@
 <?xml version="1.0" encoding="UTF-8"?>
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1120 640" role="img" aria-labelledby="sw-flow-title sw-flow-desc">
-  <title id="sw-flow-title">StockWellness analysis pipeline</title>
-  <desc id="sw-flow-desc">Ticker input, parallel Yahoo Finnhub Tavily and Lambda RAG fetch, Claude synthesis, report UI</desc>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1120 640">
+  <title>StockWellness analysis pipeline</title>
+  <desc>Parallel Yahoo, Finnhub, Tavily, Lambda RAG, Claude synthesis to report UI</desc>
   <defs>
     <marker id="arrow" markerWidth="8" markerHeight="8" refX="7" refY="4" orient="auto">
       <path d="M0,0 L8,4 L0,8 Z" fill="#64748b"/>
@@ -10,89 +10,75 @@
       <stop offset="0%" stop-color="#f8fafc"/>
       <stop offset="100%" stop-color="#ffffff"/>
     </linearGradient>
-    <filter id="shadow" x="-4%" y="-4%" width="108%" height="112%">
-      <feDropShadow dx="0" dy="2" stdDeviation="4" flood-color="#0f172a" flood-opacity="0.08"/>
-    </filter>
   </defs>
   <rect width="1120" height="640" fill="#f0f1f4"/>
   <rect x="24" y="20" width="1072" height="600" rx="12" fill="url(#paper)" stroke="#d6d3d1"/>
 
-  <!-- Stage 0: entry -->
   <text x="560" y="52" text-anchor="middle" font-family="Georgia, serif" font-size="22" font-weight="700" fill="#1c1917">StockWellness pipeline (live)</text>
-  <rect x="430" y="68" width="260" height="44" rx="8" fill="#0f172a" filter="url(#shadow)"/>
-  <text x="560" y="96" text-anchor="middle" font-family="system-ui,sans-serif" font-size="14" font-weight="600" fill="#f8fafc">Browser · desk command bar · report UI · Plotly</text>
+  <rect x="430" y="68" width="260" height="44" rx="8" fill="#0f172a"/>
+  <text x="560" y="96" text-anchor="middle" font-family="system-ui, sans-serif" font-size="14" font-weight="600" fill="#f8fafc">Browser &#183; desk UI &#183; Plotly charts</text>
 
   <line x1="560" y1="112" x2="560" y2="138" stroke="#64748b" stroke-width="2" marker-end="url(#arrow)"/>
 
-  <!-- Flask -->
   <rect x="340" y="140" width="440" height="52" rx="8" fill="#e8eef9" stroke="#93c5fd"/>
-  <text x="560" y="172" text-anchor="middle" font-family="Georgia, serif" font-size="16" font-weight="700" fill="#1e3a8a">Flask /analyze  cache · parallel I/O · JSON response</text>
+  <text x="560" y="172" text-anchor="middle" font-family="Georgia, serif" font-size="16" font-weight="700" fill="#1e3a8a">Flask /analyze &#8212; cache &#183; parallel I/O &#183; JSON</text>
 
   <line x1="560" y1="192" x2="560" y2="216" stroke="#64748b" stroke-width="2" marker-end="url(#arrow)"/>
 
-  <!-- Parallel fetch -->
-  <text x="560" y="234" text-anchor="middle" font-family="system-ui,sans-serif" font-size="12" font-weight="700" fill="#57534e" letter-spacing="0.08em">PARALLEL DATA FETCH</text>
+  <text x="560" y="234" text-anchor="middle" font-family="system-ui, sans-serif" font-size="12" font-weight="700" fill="#57534e" letter-spacing="0.08em">PARALLEL DATA FETCH</text>
 
-  <!-- Yahoo -->
-  <g filter="url(#shadow)">
-    <rect x="40" y="248" width="240" height="120" rx="10" fill="#fff" stroke="#d6d3d1"/>
+  <g>
+    <rect x="40" y="248" width="240" height="120" rx="10" fill="#ffffff" stroke="#d6d3d1"/>
     <rect x="56" y="264" width="96" height="28" rx="6" fill="#6001D2"/>
-    <text x="104" y="283" text-anchor="middle" font-family="system-ui,sans-serif" font-size="11" font-weight="800" fill="#fff">yahoo!</text>
-    <text x="164" y="283" font-family="system-ui,sans-serif" font-size="11" font-weight="600" fill="#1c1917">finance</text>
-    <text x="56" y="310" font-family="system-ui,sans-serif" font-size="12" fill="#57534e">Fundamentals · 6M OHLC</text>
-    <text x="56" y="328" font-family="system-ui,sans-serif" font-size="11" fill="#78716c">’ Report §II + chart</text>
+    <text x="104" y="283" text-anchor="middle" font-family="system-ui, sans-serif" font-size="11" font-weight="800" fill="#ffffff">yahoo!</text>
+    <text x="164" y="283" font-family="system-ui, sans-serif" font-size="11" font-weight="600" fill="#1c1917">finance</text>
+    <text x="56" y="310" font-family="system-ui, sans-serif" font-size="12" fill="#57534e">Fundamentals &#183; 6M OHLC</text>
+    <text x="56" y="328" font-family="system-ui, sans-serif" font-size="11" fill="#78716c">&#8594; Report II + chart</text>
   </g>
 
-  <!-- Finnhub -->
-  <g filter="url(#shadow)">
-    <rect x="300" y="248" width="240" height="120" rx="10" fill="#fff" stroke="#d6d3d1"/>
+  <g>
+    <rect x="300" y="248" width="240" height="120" rx="10" fill="#ffffff" stroke="#d6d3d1"/>
     <rect x="316" y="264" width="120" height="28" rx="6" fill="#00C805"/>
-    <text x="376" y="283" text-anchor="middle" font-family="system-ui,sans-serif" font-size="12" font-weight="800" fill="#fff">FINNHUB</text>
-    <text x="316" y="310" font-family="system-ui,sans-serif" font-size="12" fill="#57534e">Company headlines</text>
-    <text x="316" y="328" font-family="system-ui,sans-serif" font-size="11" fill="#78716c">’ Report §III</text>
+    <text x="376" y="283" text-anchor="middle" font-family="system-ui, sans-serif" font-size="12" font-weight="800" fill="#ffffff">FINNHUB</text>
+    <text x="316" y="310" font-family="system-ui, sans-serif" font-size="12" fill="#57534e">Company headlines</text>
+    <text x="316" y="328" font-family="system-ui, sans-serif" font-size="11" fill="#78716c">&#8594; Report III</text>
   </g>
 
-  <!-- Tavily -->
-  <g filter="url(#shadow)">
-    <rect x="560" y="248" width="240" height="120" rx="10" fill="#fff" stroke="#d6d3d1"/>
+  <g>
+    <rect x="560" y="248" width="240" height="120" rx="10" fill="#ffffff" stroke="#d6d3d1"/>
     <rect x="576" y="264" width="100" height="28" rx="6" fill="#0d9488"/>
-    <text x="626" y="283" text-anchor="middle" font-family="system-ui,sans-serif" font-size="12" font-weight="800" fill="#fff">TAVILY</text>
-    <text x="576" y="310" font-family="system-ui,sans-serif" font-size="12" fill="#57534e">Macro / sector brief</text>
-    <text x="576" y="328" font-family="system-ui,sans-serif" font-size="11" fill="#78716c">’ Report §IV</text>
+    <text x="626" y="283" text-anchor="middle" font-family="system-ui, sans-serif" font-size="12" font-weight="800" fill="#ffffff">TAVILY</text>
+    <text x="576" y="310" font-family="system-ui, sans-serif" font-size="12" fill="#57534e">Macro / sector brief</text>
+    <text x="576" y="328" font-family="system-ui, sans-serif" font-size="11" fill="#78716c">&#8594; Report IV</text>
   </g>
 
-  <!-- Lambda RAG -->
-  <g filter="url(#shadow)">
-    <rect x="820" y="248" width="260" height="120" rx="10" fill="#fff" stroke="#d6d3d1"/>
+  <g>
+    <rect x="820" y="248" width="260" height="120" rx="10" fill="#ffffff" stroke="#d6d3d1"/>
     <rect x="836" y="264" width="52" height="28" rx="6" fill="#FF9900"/>
-    <text x="862" y="283" text-anchor="middle" font-family="system-ui,sans-serif" font-size="16" font-weight="800" fill="#232f3e">»</text>
-    <text x="900" y="283" font-family="system-ui,sans-serif" font-size="12" font-weight="700" fill="#232f3e">AWS Lambda</text>
-    <text x="836" y="310" font-family="system-ui,sans-serif" font-size="12" fill="#57534e">Book RAG · S3 corpus · scores</text>
-    <text x="836" y="328" font-family="system-ui,sans-serif" font-size="11" fill="#78716c">’ Report §V (query from news themes)</text>
+    <text x="862" y="283" text-anchor="middle" font-family="system-ui, sans-serif" font-size="16" font-weight="800" fill="#232f3e">&#955;</text>
+    <text x="900" y="283" font-family="system-ui, sans-serif" font-size="12" font-weight="700" fill="#232f3e">AWS Lambda</text>
+    <text x="836" y="310" font-family="system-ui, sans-serif" font-size="12" fill="#57534e">Book RAG &#183; S3 corpus</text>
+    <text x="836" y="328" font-family="system-ui, sans-serif" font-size="11" fill="#78716c">&#8594; Report V</text>
   </g>
 
-  <!-- converging lines -->
   <path d="M 160 368 V 392 M 420 368 V 392 M 680 368 V 392 M 950 368 V 392" stroke="#cbd5e1" stroke-width="2"/>
   <line x1="160" y1="392" x2="950" y2="392" stroke="#cbd5e1" stroke-width="2"/>
   <line x1="560" y1="392" x2="560" y2="416" stroke="#64748b" stroke-width="2" marker-end="url(#arrow)"/>
 
-  <!-- Theme extraction -->
   <rect x="280" y="418" width="560" height="56" rx="8" fill="#fef3c7" stroke="#fcd34d"/>
   <rect x="296" y="432" width="88" height="28" rx="6" fill="#d4a574"/>
-  <text x="340" y="451" text-anchor="middle" font-family="system-ui,sans-serif" font-size="11" font-weight="800" fill="#1c1917">Claude</text>
-  <text x="400" y="451" font-family="system-ui,sans-serif" font-size="13" font-weight="600" fill="#44403c">Summarize news ’ investment themes for RAG query</text>
+  <text x="340" y="451" text-anchor="middle" font-family="system-ui, sans-serif" font-size="11" font-weight="800" fill="#1c1917">Claude</text>
+  <text x="400" y="451" font-family="system-ui, sans-serif" font-size="13" font-weight="600" fill="#44403c">News themes for RAG query</text>
 
   <line x1="560" y1="474" x2="560" y2="498" stroke="#64748b" stroke-width="2" marker-end="url(#arrow)"/>
 
-  <!-- Final synthesis -->
-  <rect x="220" y="500" width="680" height="64" rx="10" fill="#0f172a" filter="url(#shadow)"/>
+  <rect x="220" y="500" width="680" height="64" rx="10" fill="#0f172a"/>
   <rect x="236" y="518" width="88" height="28" rx="6" fill="#d4a574"/>
-  <text x="280" y="537" text-anchor="middle" font-family="system-ui,sans-serif" font-size="11" font-weight="800" fill="#1c1917">Claude</text>
-  <text x="340" y="537" font-family="Georgia, serif" font-size="15" font-weight="700" fill="#f8fafc">Sonnet synthesis  BUY/HOLD/SELL · thesis · factors · refs · target</text>
+  <text x="280" y="537" text-anchor="middle" font-family="system-ui, sans-serif" font-size="11" font-weight="800" fill="#1c1917">Claude</text>
+  <text x="340" y="537" font-family="Georgia, serif" font-size="15" font-weight="700" fill="#f8fafc">Sonnet: verdict, thesis, factors, refs</text>
 
   <line x1="560" y1="564" x2="560" y2="588" stroke="#64748b" stroke-width="2" marker-end="url(#arrow)"/>
 
-  <!-- Output -->
   <rect x="180" y="590" width="760" height="36" rx="8" fill="#e8eef9" stroke="#93c5fd"/>
-  <text x="560" y="614" text-anchor="middle" font-family="system-ui,sans-serif" font-size="13" font-weight="600" fill="#1e40af">One JSON payload ’ scrollable report (sections IVI on Home)</text>
+  <text x="560" y="614" text-anchor="middle" font-family="system-ui, sans-serif" font-size="13" font-weight="600" fill="#1e40af">One JSON payload &#8594; scrollable report (sections I&#8211;VI)</text>
 </svg>

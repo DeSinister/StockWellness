@@ -40,7 +40,7 @@
             <figure class="sw-about-arch">
                 <button type="button" class="sw-about-arch-hit" data-about-arch-open aria-haspopup="dialog"
                         aria-controls="about-arch-dialog">
-                    <img src="{{ url_for('static', filename='images/stockwellness-pipeline-v3.svg') }}"
+                    <img src="{{ url_for('static', filename='images/stockwellness-pipeline-v3.svg', v='sw3-live4') }}"
                          alt="Pipeline diagram: Yahoo Finance, Finnhub, Tavily, AWS Lambda RAG, and Claude to report UI"
                          width="1120" height="640"
                          loading="eager" decoding="async">
@@ -54,7 +54,7 @@
                         <h2 id="about-arch-dialog-title" class="sw-about-dialog-title">System architecture</h2>
                         <button type="button" class="sw-about-dialog-close" data-about-arch-close aria-label="Close">Close</button>
                     </header>
-                    <img src="{{ url_for('static', filename='images/stockwellness-pipeline-v3.svg') }}" alt="" width="1120" height="640">
+                    <img src="{{ url_for('static', filename='images/stockwellness-pipeline-v3.svg', v='sw3-live4') }}" alt="" width="1120" height="640">
                 </div>
             </dialog>
         </section>
