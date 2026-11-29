@@ -1,6 +1,6 @@
 {% extends "base.html" %}
 
-{% block title %}StockWellness — research report{% endblock %}
+{% block title %}StockWellness | research report{% endblock %}
 {% block body_class %}sw-page-home{% endblock %}
 
 {% block content %}
@@ -10,7 +10,8 @@
             <div class="sw-desk-primary sw-desk-sheet">
                 <h1 class="sw-desk-title">Multi-source brief on <span class="sw-desk-em">any ticker</span></h1>
                 <p class="sw-desk-lead">
-                    Yahoo fundamentals, Finnhub company news, Tavily macro context, six-book semantic search, and Claude synthesis — one scrollable report for portfolio review.
+                    Enter a ticker and get one scrollable brief: recommendation, fundamentals, news, and book-backed context.
+                    Unlike a black-box chatbot, every section is labeled with the live source behind it (for learning, not trading advice).
                 </p>
                 <p class="sw-desk-sources" aria-label="Pipeline sources">
                     <span>Yahoo Finance</span>
@@ -32,7 +33,7 @@
                     </div>
                 </form>
 
-                <p class="sw-desk-note">Not investment advice · Typical run 30–90 seconds</p>
+                <p class="sw-desk-note">Not investment advice. Typical run 30-90 seconds.</p>
                 {% if demo_banner %}
                 <p class="sw-desk-demo" id="demoModeBanner">Demo mode: MSFT and AAPL return instant sample reports. Set <code>USE_DEMO_ANALYSIS=0</code> for live APIs.</p>
                 {% endif %}
@@ -48,7 +49,7 @@
 
             <aside class="sw-desk-aside" aria-label="Report contents overview">
                 <h2 class="sw-aside-title">Contents of the brief</h2>
-                <p class="sw-aside-lede">Numbered divisions I–VI appear in the report after you run.</p>
+                <p class="sw-aside-lede">Numbered divisions I through VI appear in the report after you run.</p>
                 <ul class="sw-aside-list">
                     <li>Explained BUY/HOLD/SELL with rationale</li>
                     <li>Fundamentals, key factors, risks &amp; price chart</li>

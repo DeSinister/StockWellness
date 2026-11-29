@@ -12,6 +12,7 @@ from utils.stock_api import StockAPI
 from utils.news_api import NewsAPI
 from utils.cache import SimpleCache
 from utils.demo_fixtures import demo_banner_visible, demo_enabled, get_demo_report, DEMO_TICKERS
+from utils.request_stats import get_request_stats, increment_analyze_fulfilled
 
 # Import LLMClient - use Lambda API for RAG
 from utils.llm_client_lambda_api import LambdaAPILLMClient as LLMClient
@@ -33,6 +34,15 @@ news_api = NewsAPI()
 cache = SimpleCache()
 
 # Popular tickers for the dropdown
+def _jsonify_fulfilled_analysis(payload):
+    """Return analysis JSON and count one fulfilled /analyze request."""
+    try:
+        increment_analyze_fulfilled()
+    except Exception as stat_err:
+        logger.warning("Could not update analyze request counter: %s", stat_err)
+    return jsonify(payload)
+
+
 POPULAR_TICKERS = [
     ('AAPL', 'Apple Inc.'),
     ('MSFT', 'Microsoft Corporation'),
@@ -77,7 +87,7 @@ def analyze_stock():
             demo = get_demo_report(ticker)
             if demo:
                 logger.info("Returning demo fixture for %s (USE_DEMO_ANALYSIS / FLASK_DEBUG)", ticker)
-                return jsonify(demo)
+                return _jsonify_fulfilled_analysis(demo)
 
         # Validate ticker
         if not stock_api.validate_ticker(ticker):
@@ -94,7 +104,7 @@ def analyze_stock():
         cached_result = cache.get(cache_key)
         if cached_result:
             logger.info(f"Returning cached analysis for {ticker}")
-            return jsonify(cached_result)
+            return _jsonify_fulfilled_analysis(cached_result)
         
         # Get stock data
         logger.info(f"Fetching stock data for {ticker}")
@@ -151,7 +161,7 @@ def analyze_stock():
             cache.set(cache_key, result, expiry_hours=1)
         
         logger.info(f"Successfully completed analysis for {ticker}")
-        return jsonify(result)
+        return _jsonify_fulfilled_analysis(result)
         
     except Exception as e:
         logger.error(f"Error in analyze_stock: {str(e)}")
@@ -205,6 +215,16 @@ def create_price_chart(price_data, company_name):
         logger.error(f"Error creating price chart: {str(e)}")
         return None
 
+@app.route('/stats')
+def request_stats():
+    """Public counter for fulfilled analysis requests (for portfolio / About UI later)."""
+    try:
+        return jsonify(get_request_stats())
+    except Exception as e:
+        logger.error(f"Error reading request stats: {str(e)}")
+        return jsonify({'error': str(e)}), 500
+
+
 @app.route('/about')
 def about():
     """About page with project architecture and creator info"""
@@ -232,6 +252,7 @@ def health_check():
             'status': 'healthy',
             'services': services_status,
             'cache_stats': cache_stats,
+            'request_stats': get_request_stats(),
             'timestamp': datetime.now().isoformat()
         })
         

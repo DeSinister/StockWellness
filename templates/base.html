@@ -3,7 +3,7 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>{% block title %}StockWellness — research report{% endblock %}</title>
+    <title>{% block title %}StockWellness | research report{% endblock %}</title>
     
     <!-- Preconnect to external domains -->
     <link rel="preconnect" href="https://fonts.googleapis.com">
@@ -24,7 +24,7 @@
     <script src="https://cdn.plot.ly/plotly-2.26.0.min.js"></script>
     
     <!-- Custom Styles -->
-    <link rel="stylesheet" href="{{ url_for('static', filename='css/report-ui.css', v='sw3-live7') }}">
+    <link rel="stylesheet" href="{{ url_for('static', filename='css/report-ui.css', v='sw3-live16') }}">
     
     <!-- Meta Tags for SEO -->
     <meta name="description" content="Portfolio demo: stock fundamentals, Finnhub and Tavily news, book RAG, and an explained recommendation. Not financial advice.">
@@ -32,7 +32,7 @@
     <meta name="author" content="StockWellness">
     
     <!-- Open Graph Tags -->
-    <meta property="og:title" content="StockWellness — research demo">
+    <meta property="og:title" content="StockWellness | research demo">
     <meta property="og:description" content="Research demo combining market data, news APIs, book search, and Claude synthesis.">
     <meta property="og:type" content="website">
     <meta property="og:url" content="{{ request.url }}">
@@ -87,7 +87,7 @@
                         <p class="sw-footer-copy">Portfolio research demo. Sources cited in each report. Not financial advice.</p>
                     </div>
                     <div class="col-lg-6 text-lg-end">
-                        <p class="sw-footer-copy mb-1">Built by Nishq Desai — open to Data / ML roles</p>
+                        <p class="sw-footer-copy mb-1">Built by Nishq Desai. Open to applied AI and ML engineering roles.</p>
                         <small class="sw-footer-copy">© 2026 StockWellness</small>
                     </div>
                 </div>
@@ -99,7 +99,7 @@
     <!-- Bootstrap JS -->
     <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/js/bootstrap.bundle.min.js"></script>
     
-    <script src="{{ url_for('static', filename='js/script.js', v='sw3-live7') }}"></script>
+    <script src="{{ url_for('static', filename='js/script.js', v='sw3-live16') }}"></script>
 
     {% block scripts %}{% endblock %}
 </body>

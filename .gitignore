@@ -35,6 +35,9 @@ stockwellness_env/
 *.swp
 *.swo
 
+# Runtime request counter (ephemeral; persists on disk between restarts)
+data/request_stats.json
+
 # OS
 .DS_Store
 .DS_Store?

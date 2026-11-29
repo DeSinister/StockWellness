@@ -1,6 +1,6 @@
 {% extends "base.html" %}
 
-{% block title %}About — StockWellness{% endblock %}
+{% block title %}About | StockWellness{% endblock %}
 {% block body_class %}sw-page-about{% endblock %}
 
 {% block content %}
@@ -8,9 +8,11 @@
     <aside class="sw-about-rail" aria-label="On this page">
         <p class="sw-about-rail-title">StockWellness</p>
         <nav class="sw-about-toc" aria-label="Page sections">
-            <a href="#about-purpose">Purpose</a>
-            <a href="#about-architecture">Architecture</a>
-            <a href="#about-pipeline">Pipeline</a>
+            <a href="#about-purpose">Overview</a>
+            <a href="#about-what">What it does</a>
+            <a href="#about-why">Why it&apos;s different</a>
+            <a href="#about-audience">Who it&apos;s for</a>
+            <a href="#about-architecture">How it runs</a>
             <a href="#about-creator">Creator</a>
             <a href="#about-stack">Stack</a>
             <a href="#about-books">Book corpus</a>
@@ -21,133 +23,154 @@
         </div>
     </aside>
 
+    <div class="sw-about-column">
     <article class="sw-about-doc">
         <header class="sw-about-mast" id="about-purpose">
-            <h1 class="sw-about-title">Portfolio note for reviewers</h1>
+            <h1 class="sw-about-title">One ticker, one brief you can follow</h1>
             <p class="sw-about-lead">
-                StockWellness is a deliberate engineering sample: live market and news APIs, a deployed book-search RAG,
-                and Claude synthesis rendered as one cited equity brief. Judge explainability and integration craft in a
-                few minutes—not investment advice.
+                StockWellness turns a symbol into a single scrollable report: price and fundamentals, company and macro news,
+                passages from classic investing books,                 and a clear BUY/HOLD/SELL write-up, with each section tied to the data
+                behind it. Built for curious readers and for engineers who care how AI products show their work.
+            </p>
+            <p class="sw-about-lead sw-about-lead--note">
+                Educational research only, not financial advice or a brokerage.
             </p>
             <p class="sw-about-cta">
-                <a href="{{ url_for('index', ticker='MSFT') }}">Open Home and run MSFT →</a>
+                <a href="{{ url_for('index', ticker='MSFT') }}">Try it: run MSFT on Home →</a>
             </p>
         </header>
 
-        <section class="sw-about-block sw-about-block--figure" id="about-architecture">
+        <section class="sw-about-block" id="about-what">
+            <h2 class="sw-about-h2">What it does</h2>
+            <p class="sw-about-muted">You don&apos;t need to know APIs or machine learning. On Home, enter any US ticker and wait about a minute.</p>
+            <ol class="sw-about-steps">
+                <li>
+                    <strong>Verdict &amp; thesis</strong>
+                    <span>Plain-language recommendation and why the model reached it.</span>
+                </li>
+                <li>
+                    <strong>Numbers &amp; chart</strong>
+                    <span>Valuation, key stats, analyst targets, and six months of price history.</span>
+                </li>
+                <li>
+                    <strong>News</strong>
+                    <span>Headlines about the company and a short macro / sector picture.</span>
+                </li>
+                <li>
+                    <strong>Book wisdom</strong>
+                    <span>Relevant quotes from six well-known investing texts, not generic chat memory.</span>
+                </li>
+                <li>
+                    <strong>References</strong>
+                    <span>A source list so you can see what was fetched and what was generated.</span>
+                </li>
+            </ol>
+        </section>
+
+        <section class="sw-about-block" id="about-why">
+            <h2 class="sw-about-h2">Why it&apos;s different</h2>
+            <p class="sw-about-muted">Most &quot;AI stock&quot; tools give one score or a chat answer with no receipts. StockWellness is organized like a research memo.</p>
+            <ul class="sw-about-diff">
+                <li>
+                    <strong>Receipts on every block</strong>
+                    <span>Yahoo, Finnhub, Tavily, Lambda book search, and Claude each own labeled sections, so you know what is live data vs. model wording.</span>
+                </li>
+                <li>
+                    <strong>Many sources, one story</strong>
+                    <span>Market data, news, and retrieval-augmented book excerpts are combined before synthesis, not bolted on after the fact.</span>
+                </li>
+                <li>
+                    <strong>Honest about speed</strong>
+                    <span>Live calls and cloud retrieval can take 30-90 seconds; the UI walks through stages instead of pretending instant magic.</span>
+                </li>
+                <li>
+                    <strong>Built for judgment</strong>
+                    <span>Meant to help you think and to demonstrate trustworthy AI integration, not to replace your own due diligence or a licensed advisor.</span>
+                </li>
+            </ul>
+        </section>
+
+        <section class="sw-about-block" id="about-audience">
+            <h2 class="sw-about-h2">Who it&apos;s for</h2>
+            <div class="sw-about-audience">
+                <div class="sw-about-audience-card" aria-labelledby="about-audience-everyone">
+                    <h3 class="sw-about-h3" id="about-audience-everyone">Readers &amp; investors (non-technical)</h3>
+                    <p>Start on <a href="/">Home</a>, pick a ticker you follow, and read sections I through VI top to bottom. Ignore the stack table unless you&apos;re curious where the numbers came from.</p>
+                </div>
+                <div class="sw-about-audience-card" aria-labelledby="about-audience-tech">
+                    <h3 class="sw-about-h3" id="about-audience-tech">Engineers &amp; hiring reviewers</h3>
+                    <p>Skim <a href="#about-architecture">How it runs</a> and <a href="#about-stack">Implementation</a>, then run <a href="{{ url_for('index', ticker='MSFT') }}">MSFT</a> and map each report band to the pipeline below.</p>
+                </div>
+            </div>
+        </section>
+
+        <section class="sw-about-block" id="about-architecture">
             <h2 class="sw-about-h2">How it runs</h2>
-            <p class="sw-about-muted">One request fans out to market and news APIs, then narrows through themes, RAG, and synthesis.</p>
+            <p class="sw-about-muted">
+                Technical view: one <code>POST /analyze</code> request, parallel market and news I/O, then themes, book retrieval, and synthesis.
+                Every block on Home is labeled. Match this order on a live <a href="{{ url_for('index', ticker='MSFT') }}">MSFT</a> run.
+            </p>
 
-            <div class="sw-about-flowchart" role="group" aria-label="StockWellness v1 analysis pipeline">
-                <div class="sw-about-flow-entry">
-                    <p class="sw-about-flow-eyebrow">Request</p>
-                    <p class="sw-about-flow-entry-title"><code>POST /analyze</code></p>
-                    <p class="sw-about-flow-entry-desc">Ticker from the home command bar.</p>
-                </div>
-
-                <div class="sw-about-flow-fan">
-                    <div class="sw-about-flow-band">Parallel fetch</div>
-                    <ul class="sw-about-flow-sources">
-                        <li class="sw-about-flow-src sw-about-flow-src--yahoo">
-                            <p class="sw-about-flow-src-name">Yahoo Finance</p>
-                            <p class="sw-about-flow-src-meta">Fundamentals, Street targets, 6M OHLC</p>
-                            <p class="sw-about-flow-src-sec">Report section II</p>
-                        </li>
-                        <li class="sw-about-flow-src sw-about-flow-src--finnhub">
-                            <p class="sw-about-flow-src-name">Finnhub</p>
-                            <p class="sw-about-flow-src-meta">Company headlines</p>
-                            <p class="sw-about-flow-src-sec">Report section III</p>
-                        </li>
-                        <li class="sw-about-flow-src sw-about-flow-src--tavily">
-                            <p class="sw-about-flow-src-name">Tavily</p>
-                            <p class="sw-about-flow-src-meta">Macro / sector brief</p>
-                            <p class="sw-about-flow-src-sec">Report section IV · NewsData fallback</p>
-                        </li>
-                    </ul>
-                </div>
-
-                <ol class="sw-about-flow-seq">
-                    <li>
-                        <span class="sw-about-flow-step-label">Pack</span>
-                        <span class="sw-about-flow-step-body">Valuation, price stats, news bundle</span>
-                    </li>
-                    <li>
-                        <span class="sw-about-flow-step-label">Claude</span>
-                        <span class="sw-about-flow-step-body">Investment themes for book search</span>
-                    </li>
-                    <li>
-                        <span class="sw-about-flow-step-label">Lambda RAG</span>
-                        <span class="sw-about-flow-step-body">Excerpts from six books on S3 · section V</span>
-                    </li>
-                    <li>
-                        <span class="sw-about-flow-step-label">Claude</span>
-                        <span class="sw-about-flow-step-body">Verdict, thesis, factors, risks, refs · I &amp; VI</span>
-                    </li>
-                    <li class="sw-about-flow-seq-out">
-                        <span class="sw-about-flow-step-label">Report UI</span>
-                        <span class="sw-about-flow-step-body">Scrollable brief + Plotly chart on Home</span>
-                    </li>
-                </ol>
-            </div>
-        </section>
-
-        <section class="sw-about-block" id="about-pipeline">
-            <h2 class="sw-about-h2">Pipeline → report sections</h2>
-            <p class="sw-about-muted">Hover a stage to highlight it. Each block on Home names its source.</p>
-            <div class="sw-about-map">
-                <a class="sw-about-map-stage" href="{{ url_for('index', ticker='MSFT') }}" id="about-stage-yahoo">
-                    <span class="sw-about-map-name">Yahoo</span>
-                    <span class="sw-about-map-sec">Section II</span>
-                    <span class="sw-about-map-desc">Fundamentals &amp; six-month price chart</span>
-                </a>
-                <a class="sw-about-map-stage" href="{{ url_for('index', ticker='MSFT') }}" id="about-stage-finnhub">
-                    <span class="sw-about-map-name">Finnhub</span>
-                    <span class="sw-about-map-sec">Section III</span>
-                    <span class="sw-about-map-desc">Issuer headlines with links</span>
-                </a>
-                <a class="sw-about-map-stage" href="{{ url_for('index', ticker='MSFT') }}" id="about-stage-tavily">
-                    <span class="sw-about-map-name">Tavily</span>
-                    <span class="sw-about-map-sec">Section IV</span>
-                    <span class="sw-about-map-desc">Macro &amp; sector web context</span>
-                </a>
-                <a class="sw-about-map-stage" href="{{ url_for('index', ticker='MSFT') }}" id="about-stage-rag">
-                    <span class="sw-about-map-name">Lambda RAG</span>
-                    <span class="sw-about-map-sec">Section V</span>
-                    <span class="sw-about-map-desc">Book excerpts + similarity scores</span>
-                </a>
-                <a class="sw-about-map-stage" href="{{ url_for('index', ticker='MSFT') }}" id="about-stage-claude">
-                    <span class="sw-about-map-name">Claude</span>
-                    <span class="sw-about-map-sec">Sections I &amp; VI</span>
-                    <span class="sw-about-map-desc">Verdict, thesis, reference list</span>
-                </a>
-            </div>
-            <p class="sw-about-muted">Cold RAG starts are often 30–90s; loading copy says so explicitly.</p>
-        </section>
-
-        <section class="sw-about-block" id="about-creator">
-            <h2 class="sw-about-h2">Creator</h2>
-            <div class="sw-about-creator">
-                <div class="sw-about-creator-main">
-                    <p class="sw-about-name">Nishq Poorav Desai</p>
-                    <p class="sw-about-role">Data Scientist &amp; AI/ML Engineer</p>
-                    <p>
-                        Master’s graduate with 4+ years building ML systems, predictive models, and analytics products.
-                        Published work in venues such as WACV with 100+ citations. This demo mirrors how I ship:
-                        named sources, honest latency, and UI that shows what the model actually used.
+            <ul class="sw-about-timeline">
+                <li class="sw-about-timeline-item">
+                    <p class="sw-about-timeline-kicker">Ingress</p>
+                    <p class="sw-about-timeline-text">Ticker in, server validates and kicks off fetches. No client-side fixture path in production.</p>
+                </li>
+                <li class="sw-about-timeline-item">
+                    <p class="sw-about-timeline-kicker">Parallel fetch</p>
+                    <p class="sw-about-timeline-text">
+                        <strong>Yahoo Finance</strong>: fundamentals, Street targets, six-month OHLC (<a href="{{ url_for('index', ticker='MSFT') }}">§II</a>).
+                        <strong>Finnhub</strong>: company headlines (<a href="{{ url_for('index', ticker='MSFT') }}">§III</a>).
+                        <strong>Tavily</strong>: macro and sector brief, with NewsData only if Tavily fails (<a href="{{ url_for('index', ticker='MSFT') }}">§IV</a>).
                     </p>
-                </div>
-                <div class="sw-about-hire">
-                    <h3 class="sw-about-h3">Hiring</h3>
-                    <p>Open to <strong>Data Scientist</strong>, <strong>Applied Scientist</strong>, and <strong>AI/ML Engineer</strong> roles.</p>
-                    <ul class="sw-about-links">
-                        <li><a href="https://www.linkedin.com/in/nishq/" target="_blank" rel="noopener noreferrer">LinkedIn</a></li>
-                        <li><a href="https://github.com/DeSinister" target="_blank" rel="noopener noreferrer">GitHub</a></li>
-                        <li><a href="https://scholar.google.com/citations?user=m2uTpYIAAAAJ&amp;hl=en" target="_blank" rel="noopener noreferrer">Google Scholar</a></li>
-                    </ul>
-                </div>
-            </div>
+                </li>
+                <li class="sw-about-timeline-item">
+                    <p class="sw-about-timeline-kicker">Context &amp; themes</p>
+                    <p class="sw-about-timeline-text">
+                        Valuation, prices, and news are packed into one prompt. Claude reads the bundle and names investment themes that steer the book search.
+                    </p>
+                </li>
+                <li class="sw-about-timeline-item">
+                    <p class="sw-about-timeline-kicker">Lambda RAG</p>
+                    <p class="sw-about-timeline-text">
+                        Embeddings over the six-book corpus return ranked excerpts. Cold starts on AWS are often 30-90s (<a href="{{ url_for('index', ticker='MSFT') }}">§V</a>).
+                    </p>
+                </li>
+                <li class="sw-about-timeline-item">
+                    <p class="sw-about-timeline-kicker">Synthesis</p>
+                    <p class="sw-about-timeline-text">
+                        Claude writes BUY/HOLD/SELL, thesis, factors, and risks with citations (<a href="{{ url_for('index', ticker='MSFT') }}">§I</a>, <a href="{{ url_for('index', ticker='MSFT') }}">§VI</a>).
+                    </p>
+                </li>
+            </ul>
         </section>
 
+    </article>
+
+    <section class="sw-about-creator-band" id="about-creator" aria-labelledby="about-creator-heading">
+        <p class="sw-about-creator-tag" id="about-creator-heading">Creator</p>
+        <h2 class="sw-about-creator-name">Nishq Poorav Desai</h2>
+        <p class="sw-about-creator-role">Applied AI Engineer</p>
+        <div class="sw-about-creator-bio">
+            <p>
+                Master&apos;s graduate with over 4 years of experience in applied AI and deep learning, spanning agentic
+                LLM systems for banking data-quality automation and video models for cyclist-collision forecasting.
+            </p>
+            <p>
+                Published at WACV and ICPR with 130+ citations, and deployed RAG and multi-agent applications for trip
+                planning, stock investment, and barcode-based nutrition analysis.
+            </p>
+            <p class="sw-about-creator-hiring">Open to applied AI and ML engineering roles.</p>
+        </div>
+        <div class="sw-about-creator-foot">
+            <a class="sw-about-btn sw-about-btn--creator" href="mailto:n.desai@queensu.ca">Email</a>
+            <a class="sw-about-btn sw-about-btn--creator-ghost" href="https://www.linkedin.com/in/nishq/" target="_blank" rel="noopener noreferrer">LinkedIn</a>
+            <a class="sw-about-btn sw-about-btn--creator-ghost" href="https://github.com/DeSinister" target="_blank" rel="noopener noreferrer">GitHub</a>
+            <a class="sw-about-btn sw-about-btn--creator-ghost" href="https://scholar.google.com/citations?user=m2uTpYIAAAAJ&amp;hl=en" target="_blank" rel="noopener noreferrer">Scholar</a>
+        </div>
+    </section>
+
+    <article class="sw-about-doc">
         <section class="sw-about-block" id="about-stack">
             <h2 class="sw-about-h2">Implementation</h2>
             <table class="sw-about-table">
@@ -164,7 +187,7 @@
 
         <section class="sw-about-block sw-about-block--ink" id="about-books">
             <h2 class="sw-about-h2">Book corpus</h2>
-            <p class="sw-about-muted">Six covers indexed for semantic search—scroll the shelf. Section V shows excerpts in the live report.</p>
+            <p class="sw-about-muted">Six covers indexed for semantic search. Scroll the shelf. Section V shows excerpts in the live report.</p>
             <div class="sw-about-shelf-wrap">
                 <div class="sw-about-shelf" tabindex="0" aria-label="Scrollable book covers">
                     <figure class="sw-about-shelf-item">
@@ -202,5 +225,6 @@
             </div>
         </section>
     </article>
+    </div>
 </div>
 {% endblock %}
