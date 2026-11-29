@@ -81,7 +81,6 @@ Return ONLY key investment themes as a short summary suitable for semantic book 
             response = self.client.messages.create(
                 model="claude-sonnet-4-5-20250929",
                 max_tokens=200,
-                temperature=0.3,
                 system="You are a financial analyst who identifies general investment themes from current events.",
                 messages=[{"role": "user", "content": prompt}]
             )
