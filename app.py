@@ -98,7 +98,8 @@ def analyze_stock():
         cache_key = {
             'ticker': ticker,
             'date': datetime.now().strftime('%Y-%m-%d'),
-            'type': 'full_analysis'
+            'type': 'full_analysis',
+            'schema': 'v2-sonnet56',
         }
         
         # Check cache first
