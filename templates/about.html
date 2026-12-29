@@ -10,9 +10,9 @@
         <nav class="sw-about-toc" aria-label="Page sections">
             <a href="#about-purpose">Overview</a>
             <a href="#about-what">What it does</a>
-            <a href="#about-why">Why it&apos;s different</a>
-            <a href="#about-audience">Who it&apos;s for</a>
-            <a href="#about-architecture">How it runs</a>
+            <a href="#about-report-map">Report map</a>
+            <a href="#about-why">Design choices</a>
+            <a href="#about-architecture">Pipeline</a>
             <a href="#about-creator">Creator</a>
             <a href="#about-stack">Stack</a>
             <a href="#about-books">Book corpus</a>
@@ -26,120 +26,134 @@
     <div class="sw-about-column">
     <article class="sw-about-doc">
         <header class="sw-about-mast" id="about-purpose">
-            <h1 class="sw-about-title">One ticker, one brief you can follow</h1>
+            <h1 class="sw-about-title">Portfolio demo: explainable equity briefs</h1>
             <p class="sw-about-lead">
-                StockWellness turns a symbol into a single scrollable report: price and fundamentals, company and macro news,
-                passages from six investing books,                 and a clear BUY/HOLD/SELL write-up, with each section tied to the data
-                behind it. Built for curious readers and for engineers who care how AI products show their work.
+                StockWellness is a reference implementation for multi-source research UI: live market and news APIs, semantic
+                search over six investing books, and Claude synthesis in one scrollable memo. Each report band names its source;
+                nothing is presented as a black-box score.
             </p>
             <p class="sw-about-lead sw-about-lead--note">
-                Educational research only, not financial advice or a brokerage.
+                Educational research only—not financial advice, not a brokerage, not production investment software.
             </p>
             <p class="sw-about-cta">
-                <a href="{{ url_for('index', ticker='MSFT') }}">Try it: run MSFT on Home →</a>
+                <a href="{{ url_for('index', ticker='MSFT') }}">Evaluate on Home: run MSFT →</a>
             </p>
         </header>
 
         <section class="sw-about-block" id="about-what">
             <h2 class="sw-about-h2">What it does</h2>
-            <p class="sw-about-muted">You don&apos;t need to know APIs or machine learning. On Home, enter any US ticker and wait about a minute.</p>
-            <ol class="sw-about-steps">
-                <li>
-                    <strong>Verdict &amp; thesis</strong>
-                    <span>Plain-language recommendation and why the model reached it.</span>
-                </li>
-                <li>
-                    <strong>Numbers &amp; chart</strong>
-                    <span>Valuation, key stats, analyst targets, and six months of price history.</span>
-                </li>
-                <li>
-                    <strong>News</strong>
-                    <span>Headlines about the company and a short macro / sector picture.</span>
-                </li>
-                <li>
-                    <strong>Book wisdom</strong>
-                    <span>Relevant quotes from six investing books indexed for search, not generic chat memory.</span>
-                </li>
-                <li>
-                    <strong>References</strong>
-                    <span>A source list so you can see what was fetched and what was generated.</span>
-                </li>
-            </ol>
+            <p class="sw-about-muted">
+                Enter a US ticker on <a href="/">Home</a>. The server assembles a single brief: fundamentals and chart, issuer and macro
+                news, book excerpts matched to current themes, and a BUY/HOLD/SELL thesis with citations. First live run may take up
+                to about 90 seconds when the book-search Lambda is cold.
+            </p>
+        </section>
+
+        <section class="sw-about-block" id="about-report-map">
+            <h2 class="sw-about-h2">Report map</h2>
+            <p class="sw-about-muted">
+                Roman numerals match the live report on Home. Use this table to trace any band back to data vs. model synthesis—no need to
+                run a ticker first to understand the layout.
+            </p>
+            <table class="sw-about-table sw-about-table--map">
+                <thead>
+                    <tr>
+                        <th scope="col">§</th>
+                        <th scope="col">Report band</th>
+                        <th scope="col">What feeds it</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    <tr>
+                        <th scope="row">I</th>
+                        <td>Recommendation &amp; thesis</td>
+                        <td>Claude synthesis (inputs: fundamentals, news themes, book excerpts; Street targets from Yahoo shown separately)</td>
+                    </tr>
+                    <tr>
+                        <th scope="row">II</th>
+                        <td>Fundamentals &amp; market data</td>
+                        <td>Yahoo Finance (<code>yfinance</code>): metrics, six-month price history, Street target range</td>
+                    </tr>
+                    <tr>
+                        <th scope="row">III</th>
+                        <td>Issuer headlines</td>
+                        <td>Finnhub company news</td>
+                    </tr>
+                    <tr>
+                        <th scope="row">IV</th>
+                        <td>Macro &amp; sector tape</td>
+                        <td>Tavily macro brief and articles (NewsData fallback if Tavily fails)</td>
+                    </tr>
+                    <tr>
+                        <th scope="row">V</th>
+                        <td>Investing books</td>
+                        <td>AWS Lambda semantic search over the six-book corpus</td>
+                    </tr>
+                    <tr>
+                        <th scope="row">VI</th>
+                        <td>Source list</td>
+                        <td>Structured references for fetched items; generation noted where applicable</td>
+                    </tr>
+                </tbody>
+            </table>
         </section>
 
         <section class="sw-about-block" id="about-why">
-            <h2 class="sw-about-h2">Why it&apos;s different</h2>
-            <p class="sw-about-muted">Most &quot;AI stock&quot; tools give one score or a chat answer with no receipts. StockWellness is organized like a research memo.</p>
+            <h2 class="sw-about-h2">Design choices</h2>
+            <p class="sw-about-muted">Most &quot;AI stock&quot; demos collapse into a single score or chat transcript. This app is structured like a research memo so reviewers can audit the pipeline.</p>
             <ul class="sw-about-diff">
                 <li>
-                    <strong>Receipts on every block</strong>
-                    <span>Yahoo, Finnhub, Tavily, Lambda book search, and Claude each own labeled sections, so you know what is live data vs. model wording.</span>
+                    <strong>Labeled provenance</strong>
+                    <span>Every report band cites its upstream (Yahoo, Finnhub, Tavily, book search, Claude) so live data is distinguishable from generated prose.</span>
                 </li>
                 <li>
-                    <strong>Many sources, one story</strong>
-                    <span>Market data, news, and retrieval-augmented book excerpts are combined before synthesis, not bolted on after the fact.</span>
+                    <strong>Fused context before synthesis</strong>
+                    <span>News themes steer book retrieval; excerpts and fundamentals land in one synthesis pass instead of a post-hoc summary.</span>
                 </li>
                 <li>
-                    <strong>Honest about speed</strong>
-                    <span>A first live run may take up to about 90 seconds; a cold book-search service can account for much of that wait. The UI shows steps instead of pretending the brief is instant.</span>
-                </li>
-                <li>
-                    <strong>Built for judgment</strong>
-                    <span>Meant to help you think and to demonstrate trustworthy AI integration, not to replace your own due diligence or a licensed advisor.</span>
+                    <strong>Visible latency</strong>
+                    <span>The loading UI names pipeline stages; cold Lambda retrieval can dominate wall-clock time on first run.</span>
                 </li>
             </ul>
         </section>
 
-        <section class="sw-about-block" id="about-audience">
-            <h2 class="sw-about-h2">Who it&apos;s for</h2>
-            <div class="sw-about-audience">
-                <div class="sw-about-audience-card" aria-labelledby="about-audience-everyone">
-                    <h3 class="sw-about-h3" id="about-audience-everyone">Readers &amp; investors (non-technical)</h3>
-                    <p>Start on <a href="/">Home</a>, pick a ticker you follow, and read sections I through VI top to bottom. Ignore the stack table unless you&apos;re curious where the numbers came from.</p>
-                </div>
-                <div class="sw-about-audience-card" aria-labelledby="about-audience-tech">
-                    <h3 class="sw-about-h3" id="about-audience-tech">Engineers &amp; hiring reviewers</h3>
-                    <p>Skim <a href="#about-architecture">How it runs</a> and <a href="#about-stack">Implementation</a>, then run <a href="{{ url_for('index', ticker='MSFT') }}">MSFT</a> and map each report band to the pipeline below.</p>
-                </div>
-            </div>
-        </section>
-
         <section class="sw-about-block" id="about-architecture">
-            <h2 class="sw-about-h2">How it runs</h2>
+            <h2 class="sw-about-h2">Pipeline</h2>
             <p class="sw-about-muted">
-                Technical view: one <code>POST /analyze</code> request, parallel market and news I/O, then themes, book retrieval, and synthesis.
-                Every block on Home is labeled. Match this order on a live <a href="{{ url_for('index', ticker='MSFT') }}">MSFT</a> run.
+                End-to-end flow for one ticker request. Step order matches the <a href="#about-report-map">report map</a>; validate with a live
+                run on <a href="{{ url_for('index', ticker='MSFT') }}">Home (e.g. MSFT)</a>.
             </p>
+            <figure class="sw-about-figure">
+                <img src="{{ url_for('static', filename='images/stock_wellness_architecture.png') }}"
+                     alt="StockWellness architecture: browser to Flask, parallel Yahoo and news APIs, Lambda book search, Claude synthesis"
+                     width="960" height="540" loading="lazy" decoding="async">
+                <figcaption>Request path from ticker input through parallel fetch, theme extraction, book retrieval, and memo synthesis.</figcaption>
+            </figure>
 
             <ul class="sw-about-timeline">
                 <li class="sw-about-timeline-item">
-                    <p class="sw-about-timeline-kicker">Ingress</p>
-                    <p class="sw-about-timeline-text">Ticker in, server validates and kicks off fetches. No client-side fixture path in production.</p>
-                </li>
-                <li class="sw-about-timeline-item">
-                    <p class="sw-about-timeline-kicker">Parallel fetch</p>
+                    <p class="sw-about-timeline-kicker">1 · Validate &amp; fetch</p>
                     <p class="sw-about-timeline-text">
-                        <strong>Yahoo Finance</strong>: fundamentals, Street targets, six-month OHLC (<a href="{{ url_for('index', ticker='MSFT') }}">§II</a>).
-                        <strong>Finnhub</strong>: company headlines (<a href="{{ url_for('index', ticker='MSFT') }}">§III</a>).
-                        <strong>Tavily</strong>: macro and sector brief, with NewsData only if Tavily fails (<a href="{{ url_for('index', ticker='MSFT') }}">§IV</a>).
+                        Server checks the symbol, then loads Yahoo fundamentals and price history (§II) alongside Finnhub issuer news (§III)
+                        and Tavily macro context (§IV) in parallel.
                     </p>
                 </li>
                 <li class="sw-about-timeline-item">
-                    <p class="sw-about-timeline-kicker">Context &amp; themes</p>
+                    <p class="sw-about-timeline-kicker">2 · Themes</p>
                     <p class="sw-about-timeline-text">
-                        Valuation, prices, and news are packed into one prompt. Claude reads the bundle and names investment themes that steer the book search.
+                        Recent headlines and macro text are distilled into investment themes that query the book index—not fixed keywords.
                     </p>
                 </li>
                 <li class="sw-about-timeline-item">
-                    <p class="sw-about-timeline-kicker">Lambda RAG</p>
+                    <p class="sw-about-timeline-kicker">3 · Book retrieval</p>
                     <p class="sw-about-timeline-text">
-                        Embeddings over the six-book corpus return ranked excerpts. Cold starts on AWS can add much of a 30–90s wait (<a href="{{ url_for('index', ticker='MSFT') }}">§V</a>).
+                        Lambda returns ranked passages from the six-book corpus (§V). Cold AWS containers often account for most of a 30–90s first run.
                     </p>
                 </li>
                 <li class="sw-about-timeline-item">
-                    <p class="sw-about-timeline-kicker">Synthesis</p>
+                    <p class="sw-about-timeline-kicker">4 · Synthesis</p>
                     <p class="sw-about-timeline-text">
-                        Claude writes BUY/HOLD/SELL, thesis, factors, and risks with citations (<a href="{{ url_for('index', ticker='MSFT') }}">§I</a>, <a href="{{ url_for('index', ticker='MSFT') }}">§VI</a>).
+                        Claude produces §I (verdict and thesis) and §VI references, with factors and risks grounded in the fetched bundle.
                     </p>
                 </li>
             </ul>
@@ -176,6 +190,7 @@
             <table class="sw-about-table">
                 <tbody>
                     <tr><th scope="row">Surface</th><td>Flask, Jinja, <code>report-ui.css</code>, Plotly</td></tr>
+                    <tr><th scope="row">Analyze API</th><td><code>POST /analyze</code> (ticker form on Home; JSON brief + chart payload)</td></tr>
                     <tr><th scope="row">Market</th><td>Yahoo Finance (<code>yfinance</code>)</td></tr>
                     <tr><th scope="row">News</th><td>Finnhub, Tavily (+ configured fallbacks)</td></tr>
                     <tr><th scope="row">Retrieval</th><td>AWS Lambda + API Gateway, embeddings on S3 corpus</td></tr>
