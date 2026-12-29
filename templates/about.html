@@ -9,9 +9,10 @@
         <p class="sw-about-rail-title">StockWellness</p>
         <nav class="sw-about-toc" aria-label="Page sections">
             <a href="#about-purpose">Overview</a>
-            <a href="#about-run">How a run works</a>
+            <a href="#about-run">When you run a ticker</a>
+            <a href="#about-report">What’s on the report</a>
             <a href="#about-creator">Creator</a>
-            <a href="#about-stack">Stack</a>
+            <a href="#about-stack">Sources</a>
             <a href="#about-books">Book corpus</a>
         </nav>
         <div class="sw-about-rail-actions">
@@ -25,98 +26,101 @@
         <header class="sw-about-mast" id="about-purpose">
             <h1 class="sw-about-title">StockWellness</h1>
             <p class="sw-about-lead">
-                A Flask demo with one agent harness per ticker: pull Yahoo market data, fetch Finnhub and Tavily news, run book
-                search on a theme string, then parse a single JSON memo that fills the report on <a href="/">Home</a>. Section labels
-                show which payload field each band reads—no chat UI.
+                Type a stock ticker and get one scrollable research brief—not a chat. Each run combines live
+                price and company stats, recent headlines, wider market context, and short quotes from classic
+                investing books, then adds a plain-language BUY/HOLD/SELL view with reasons you can compare to the
+                numbers and articles underneath.
+            </p>
+            <p class="sw-about-lead">
+                The point is learning how to read a stock story: what changed, what might matter, and where the
+                evidence lives. <a href="/">Home</a> is the whole product—enter a symbol, wait for the brief, read
+                top to bottom.
             </p>
             <p class="sw-about-lead sw-about-lead--note">
-                Educational only. Not financial advice or a brokerage.
+                Not financial advice or a brokerage.
             </p>
             <p class="sw-about-cta">
-                <a href="{{ url_for('index', ticker='MSFT') }}">Run MSFT on Home →</a>
+                <a href="{{ url_for('index', ticker='MSFT') }}">Try MSFT on Home →</a>
             </p>
         </header>
 
         <section class="sw-about-block" id="about-run">
-            <h2 class="sw-about-h2">How a run works</h2>
+            <h2 class="sw-about-h2">When you run a ticker</h2>
             <p class="sw-about-muted">
-                Matches <code>app.py</code> and <code>LambdaAPILLMClient.get_stock_analysis</code>. Yahoo and the chart are loaded
-                in Flask first; news, book search, and memo JSON run inside the harness. First run can take up to ~90s when Lambda is cold.
+                One request, one report. Nothing to install—you use the form on Home like any other website.
             </p>
 
             <ol class="sw-about-steps sw-about-steps--run">
                 <li>
-                    <strong>Yahoo + chart</strong>
-                    <span><code>StockAPI</code> → <code>company_data</code>, <code>price_data</code>; server builds Plotly <code>chart_data</code>.</span>
+                    <strong>You submit a symbol</strong>
+                    <span>The site asks its server for a full brief on that stock (same ticker you typed).</span>
                 </li>
                 <li>
-                    <strong>News bundle</strong>
-                    <span><code>NewsAPI.fetch_news_bundle</code>: Finnhub company headlines and Tavily macro (NewsData only if Tavily fails), in parallel.</span>
+                    <strong>Quotes and chart land first</strong>
+                    <span>Current price, key company fields, and a recent price chart from Yahoo Finance.</span>
                 </li>
                 <li>
-                    <strong>Theme string</strong>
-                    <span><code>NewsSummarizer</code> turns headlines + macro brief into a short query for book search (LLM call with keyword fallback).</span>
+                    <strong>News and books are gathered</strong>
+                    <span>Headlines about the company (Finnhub), macro and sector stories (Tavily), then matching
+                    passages from the investing-book library based on what’s in the news.</span>
                 </li>
                 <li>
-                    <strong>Book search</strong>
-                    <span>Lambda API returns ranked excerpts → <code>rag_context.sources</code> (shown in §V; top hits also go into the memo prompt).</span>
-                </li>
-                <li>
-                    <strong>Memo JSON</strong>
-                    <span>Second LLM call returns <code>recommendation</code>, <code>rationale</code>, <code>key_factors</code>, <code>risks</code> plus the same news blobs for §III–IV.</span>
+                    <strong>The brief is written and laid out</strong>
+                    <span>An AI step turns those inputs into a recommendation, short thesis, drivers, and risks;
+                    the page fills six sections in order. The first run of the day can take up to about a minute;
+                    repeating the same ticker later the same day is usually faster.</span>
                 </li>
             </ol>
 
-            <h3 class="sw-about-h3 sw-about-h3--spaced">Report bands (what the browser renders)</h3>
-            <p class="sw-about-muted">Roman numerals are layout only. Scroll order on Home is I → VI; fields come from the JSON above.</p>
-            <table class="sw-about-table sw-about-table--map">
-                <thead>
-                    <tr>
-                        <th scope="col">§</th>
-                        <th scope="col">Band</th>
-                        <th scope="col">Rendered from</th>
-                    </tr>
-                </thead>
-                <tbody>
-                    <tr>
-                        <th scope="row">I</th>
-                        <td>Recommendation &amp; thesis</td>
-                        <td><code>analysis.recommendation</code>, <code>rationale</code>. Street mean/range from <code>company_data</code> (Yahoo), not the memo JSON.</td>
-                    </tr>
-                    <tr>
-                        <th scope="row">II</th>
-                        <td>Fundamentals &amp; market data</td>
-                        <td>Metric grid + chart: <code>company_data</code>, <code>chart_data</code>. Drivers / risks lists: <code>analysis.key_factors</code>, <code>analysis.risks</code>.</td>
-                    </tr>
-                    <tr>
-                        <th scope="row">III</th>
-                        <td>Issuer headlines</td>
-                        <td><code>analysis.rag_context.company_news</code> (Finnhub)</td>
-                    </tr>
-                    <tr>
-                        <th scope="row">IV</th>
-                        <td>Macro &amp; sector tape</td>
-                        <td><code>rag_context.macro_brief</code> and <code>global_news</code> (Tavily)</td>
-                    </tr>
-                    <tr>
-                        <th scope="row">V</th>
-                        <td>Investing books</td>
-                        <td><code>rag_context.sources</code> (Lambda excerpts)</td>
-                    </tr>
-                    <tr>
-                        <th scope="row">VI</th>
-                        <td>Source list</td>
-                        <td>APA-style list of <strong>news URLs</strong> from company + macro articles only (<code>displayReferences</code> in <code>script.js</code>).</td>
-                    </tr>
-                </tbody>
-            </table>
-
             <figure class="sw-about-figure">
                 <img src="{{ url_for('static', filename='images/stock_wellness_architecture.png') }}"
-                     alt="High-level architecture diagram for StockWellness"
+                     alt="Diagram: ticker in, market data and news collected, book excerpts retrieved, brief returned to the browser"
                      width="960" height="540" loading="lazy" decoding="async">
-                <figcaption>Diagram is overview-level; step order and field names above match the shipped code.</figcaption>
+                <figcaption>High-level picture of one analysis—not a setup guide.</figcaption>
             </figure>
+        </section>
+
+        <section class="sw-about-block" id="about-report">
+            <h2 class="sw-about-h2">What’s on the report</h2>
+            <p class="sw-about-muted">
+                Roman numerals are just labels on Home. Scroll I through VI—the same order every time.
+            </p>
+
+            <div class="sw-about-report-grid">
+                <article class="sw-about-report-card">
+                    <p class="sw-about-report-label">Section I</p>
+                    <h3 class="sw-about-report-title">Verdict and thesis</h3>
+                    <p>BUY, HOLD, or SELL plus a short write-up of why. You’ll also see Wall Street’s average
+                    price target from Yahoo—separate from the AI call, so you can compare.</p>
+                </article>
+                <article class="sw-about-report-card">
+                    <p class="sw-about-report-label">Section II</p>
+                    <h3 class="sw-about-report-title">Numbers and chart</h3>
+                    <p>Key metrics and the price chart, plus bullet lists of main drivers and risks pulled from
+                    the written brief.</p>
+                </article>
+                <article class="sw-about-report-card">
+                    <p class="sw-about-report-label">Section III</p>
+                    <h3 class="sw-about-report-title">Company headlines</h3>
+                    <p>Recent news about the issuer—what people are saying about this stock right now.</p>
+                </article>
+                <article class="sw-about-report-card">
+                    <p class="sw-about-report-label">Section IV</p>
+                    <h3 class="sw-about-report-title">Market and sector context</h3>
+                    <p>Bigger-picture stories and a short macro note so the company news isn’t floating in a vacuum.</p>
+                </article>
+                <article class="sw-about-report-card">
+                    <p class="sw-about-report-label">Section V</p>
+                    <h3 class="sw-about-report-title">From the investing books</h3>
+                    <p>Excerpts from the corpus below, chosen to echo themes in the news—not generic quotes.</p>
+                </article>
+                <article class="sw-about-report-card">
+                    <p class="sw-about-report-label">Section VI</p>
+                    <h3 class="sw-about-report-title">News references</h3>
+                    <p>Links to the news articles used in the brief (APA-style list). Book pages are cited in
+                    Section V, not repeated here.</p>
+                </article>
+            </div>
         </section>
 
     </article>
@@ -127,12 +131,12 @@
         <p class="sw-about-creator-role">Applied AI Engineer</p>
         <div class="sw-about-creator-bio">
             <p>
-                Master&apos;s graduate with over 4 years of experience in applied AI and deep learning, spanning agentic
-                LLM systems for banking data-quality automation and video models for cyclist-collision forecasting.
+                StockWellness is a portfolio demo of that idea: automate the boring collection step (quotes, news,
+                retrieval) and spend human time on judgment—does the story match the numbers?
             </p>
             <p>
-                Published at WACV and ICPR with 130+ citations, and deployed RAG and multi-agent applications for trip
-                planning, stock investment, and barcode-based nutrition analysis.
+                Nishq works on agentic LLM systems and retrieval in production (banking data quality, trip planning,
+                nutrition from barcodes). MSc, publications at WACV and ICPR, 130+ citations.
             </p>
             <p class="sw-about-creator-hiring">Open to applied AI and ML engineering roles.</p>
         </div>
@@ -146,17 +150,15 @@
 
     <article class="sw-about-doc">
         <section class="sw-about-block" id="about-stack">
-            <h2 class="sw-about-h2">Implementation</h2>
+            <h2 class="sw-about-h2">Sources</h2>
+            <p class="sw-about-muted">Where each part of the brief comes from—no account required to read a report on Home.</p>
             <table class="sw-about-table">
                 <tbody>
-                    <tr><th scope="row">Surface</th><td>Flask, Jinja, <code>report-ui.css</code>, Plotly</td></tr>
-                    <tr><th scope="row">Analyze API</th><td><code>POST /analyze</code> (ticker form on Home; JSON brief + chart payload)</td></tr>
-                    <tr><th scope="row">Market</th><td>Yahoo Finance (<code>yfinance</code>)</td></tr>
-                    <tr><th scope="row">News</th><td>Finnhub, Tavily (+ configured fallbacks)</td></tr>
-                    <tr><th scope="row">Agent harness</th><td><code>utils/llm_client_lambda_api.py</code> — news bundle, theme LLM, Lambda book search, memo JSON</td></tr>
-                    <tr><th scope="row">LLM provider</th><td>Anthropic Messages API (<code>utils/claude_model.py</code>, model via <code>ANTHROPIC_MODEL</code>)</td></tr>
-                    <tr><th scope="row">Retrieval</th><td>AWS Lambda + API Gateway, embeddings on S3 corpus</td></tr>
-                    <tr><th scope="row">Ops</th><td>Render, cache, <code>/health</code>, demo fixtures</td></tr>
+                    <tr><th scope="row">Prices &amp; company facts</th><td>Yahoo Finance</td></tr>
+                    <tr><th scope="row">Company news</th><td>Finnhub</td></tr>
+                    <tr><th scope="row">Macro &amp; sector news</th><td>Tavily (with configured fallbacks)</td></tr>
+                    <tr><th scope="row">Book excerpts</th><td>Semantic search over the six-title corpus (hosted search API)</td></tr>
+                    <tr><th scope="row">Recommendation text</th><td>Claude (Anthropic), using the gathered context only</td></tr>
                 </tbody>
             </table>
         </section>

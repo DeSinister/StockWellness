@@ -1243,6 +1243,51 @@ h1, h2, h3, .sw-brief-headline { font-family: var(--sw-serif); font-weight: 600;
     text-decoration: underline;
 }
 
+.sw-about-report-grid {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 1rem 1.25rem;
+    max-width: 48rem;
+}
+
+@media (max-width: 720px) {
+    .sw-about-report-grid {
+        grid-template-columns: 1fr;
+    }
+}
+
+.sw-about-report-card {
+    margin: 0;
+    padding: 1.15rem 1.2rem 1.2rem;
+    background: #f8fafc;
+    border: 1px solid #e2e8f0;
+    border-radius: 6px;
+}
+
+.sw-about-report-label {
+    margin: 0 0 0.35rem;
+    font-size: 0.6875rem;
+    font-weight: 700;
+    text-transform: uppercase;
+    letter-spacing: 0.08em;
+    color: var(--sw-muted);
+}
+
+.sw-about-report-title {
+    margin: 0 0 0.45rem;
+    font-family: var(--sw-serif);
+    font-size: 1.05rem;
+    font-weight: 600;
+    color: var(--sw-ink);
+}
+
+.sw-about-report-card p:last-child {
+    margin: 0;
+    font-size: 0.9375rem;
+    line-height: 1.55;
+    color: var(--sw-muted);
+}
+
 .sw-about-block {
     padding: 0 0 2.5rem;
     margin: 0 0 2.5rem;
