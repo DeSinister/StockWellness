@@ -33,9 +33,6 @@
                 </form>
 
                 <p class="sw-desk-note">Not investment advice. First run may take up to about 90 seconds.</p>
-                {% if demo_banner %}
-                <p class="sw-desk-demo" id="demoModeBanner">Demo mode: MSFT and AAPL return instant sample reports. Set <code>USE_DEMO_ANALYSIS=0</code> for live APIs.</p>
-                {% endif %}
 
                 <div class="sw-chip-row popular-tickers">
                     {% for ticker, name in popular_tickers[:6] %}
@@ -95,12 +92,14 @@
                     </div>
                     <div class="sw-prose" id="recommendationRationale"></div>
                     <dl class="sw-target-dl">
+                        <dt>Wall Street consensus (Yahoo)</dt>
+                        <dd id="streetRecommendation" class="sw-target-value"></dd>
                         <dt>12-month Street target (Yahoo)</dt>
                         <dd id="priceTarget" class="sw-target-value"></dd>
                         <dt class="sw-target-range-label">Analyst range (Yahoo)</dt>
                         <dd id="priceTargetRange" class="sw-target-value"></dd>
                     </dl>
-                    <p class="analysis-disclaimer">For education and demonstration only. Not investment advice.</p>
+                    <p class="analysis-disclaimer">For education only. Not investment advice.</p>
                 </section>
 
                 <section class="sw-brief-section sw-analysis-grid">
@@ -130,7 +129,7 @@
 
             <section class="sw-brief-section sw-report-part global-context-section">
                 <div class="sw-section-label"><span class="sw-section-num">IV</span> Macro &amp; sector tape</div>
-                <p class="sw-section-source">Tavily · macro brief &amp; articles</p>
+                <p class="sw-section-source" id="macroSourceLabel">Macro context</p>
                 <div id="globalNewsContainer" class="sw-news-list news-container"></div>
             </section>
 
@@ -147,14 +146,13 @@
         </article>
     </section>
 </div>
+{% include 'partials/built_by.html' %}
 {% endblock %}
 
 {% block scripts %}
 <script>
 window.SW_CONFIG = {
-  demoUi: {{ demo_ui|tojson }},
-  previewTicker: {{ preview_ticker|tojson }},
-  fixtureUrl: {{ url_for('static', filename='fixtures/demo-reports.json')|tojson }}
+  previewTicker: {{ preview_ticker|tojson }}
 };
 </script>
 {% endblock %}

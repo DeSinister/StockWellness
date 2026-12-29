@@ -125,23 +125,52 @@ def lambda_handler(event, context):
         similarities = cosine_similarity(query_embedding, embeddings)[0]
         
         # Get top results
-        top_k = 5
-        top_indices = np.argsort(similarities)[::-1][:top_k]
-        
+        return_limit = 8
+        scan_limit = 60
+        top_indices = np.argsort(similarities)[::-1][:scan_limit]
+
+        def _is_junk_chunk(text):
+            if not text or len(text.strip()) < 80:
+                return True
+            sample = text.strip()[:700]
+            lower = sample.lower()
+            if lower.startswith('contents') or 'commentary on chapter' in lower:
+                return True
+            if 'copyright' in lower and 'rights reserved' in lower:
+                return True
+            if 'may be reproduced, distributed, or transmitted' in lower:
+                return True
+            if 'young investors society' in lower:
+                return True
+            if 'no part of this publication' in lower:
+                return True
+            if lower.count('chapter') >= 4 and len(sample) < 500:
+                return True
+            letters = [c for c in sample if c.isalpha()]
+            if letters:
+                upper_ratio = sum(1 for c in letters if c.isupper()) / len(letters)
+                if upper_ratio > 0.55 and 'copyright' in lower:
+                    return True
+            return False
+
         results = []
-        for i, idx in enumerate(top_indices):
+        for idx in top_indices:
             chunk = chunks[idx]
             similarity = float(similarities[idx])
-            
+            text = chunk.get('text', '') or ''
+            if _is_junk_chunk(text):
+                continue
             result = {
-                'rank': i + 1,
+                'rank': len(results) + 1,
                 'similarity': similarity,
                 'book_name': chunk.get('book', ''),
                 'page': chunk.get('page', 0),
-                'text': chunk.get('text', '')[:500] + ('...' if len(chunk.get('text', '')) > 500 else '')
+                'text': text[:500] + ('...' if len(text) > 500 else '')
             }
             results.append(result)
-            print(f"📖 Result {i+1}: {similarity:.3f} - {chunk.get('book', '')} (page {chunk.get('page', 0)})")
+            print(f"📖 Result {result['rank']}: {similarity:.3f} - {chunk.get('book', '')} (page {chunk.get('page', 0)})")
+            if len(results) >= return_limit:
+                break
         
         print("✅ Search completed successfully!")
         

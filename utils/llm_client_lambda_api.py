@@ -3,11 +3,12 @@ import os
 import json
 import logging
 import requests
-from typing import Dict, Any
+from typing import Any, Dict
 
 from .news_api import NewsAPI
 from .news_summarizer import NewsSummarizer
 from .price_context import summarize_price_context
+from .rag_filters import filter_rag_results
 from .claude_model import AnalysisUnavailableError, claude_messages_create, extract_message_text
 
 logging.basicConfig(level=logging.INFO)
@@ -42,7 +43,7 @@ class LambdaAPILLMClient:
             self.news_summarizer = None
 
     def search_investment_books(self, query):
-        """Search investment books using Lambda API. Returns (results, api_failed). api_failed=True means do not cache (e.g. 502)."""
+        """Search investment books using Lambda API. Returns (results, api_failed)."""
         try:
             response = requests.post(
                 self.lambda_api_endpoint,
@@ -69,56 +70,64 @@ class LambdaAPILLMClient:
             return f"{prefix}{value:.2f}{suffix}"
         return f"{prefix}{value}{suffix}"
 
-    def get_stock_analysis(self, company_data, price_data, news_articles):
-        """Get comprehensive stock analysis using Lambda-powered RAG"""
+    def get_stock_analysis(
+        self,
+        company_data: Dict[str, Any],
+        price_data,
+        news_bundle: Dict[str, Any],
+    ):
+        """Get comprehensive stock analysis using Lambda-powered RAG and a pre-fetched news bundle."""
         if not self.client:
             raise AnalysisUnavailableError(
                 "Analysis is temporarily unavailable. Check that ANTHROPIC_API_KEY is configured."
             )
 
         try:
-            global_news = []
-            company_news = []
-            macro_brief = ""
-            global_source = "none"
-            investment_themes = "investment principles risk management diversification"
+            news_bundle = news_bundle or {}
+            company_news = news_bundle.get('company_news', []) or []
+            global_news = news_bundle.get('global_news', []) or []
+            macro_brief = news_bundle.get('macro_brief', '') or ''
+            global_source = news_bundle.get('global_source', 'none') or 'none'
 
             ticker = company_data.get('symbol', 'UNKNOWN')
             sector = company_data.get('sector', 'N/A')
 
-            if self.news_api and self.news_summarizer:
+            investment_themes = "investment principles risk management diversification"
+            if self.news_summarizer:
                 try:
-                    bundle = self.news_api.fetch_news_bundle(ticker, sector=sector)
-                    company_news = bundle.get('company_news', [])
-                    global_news = bundle.get('global_news', [])
-                    macro_brief = bundle.get('macro_brief', '')
-                    global_source = bundle.get('global_source', 'none')
-
                     investment_themes = self.news_summarizer.summarize_investment_themes(
                         global_news,
                         company_articles=company_news,
                         macro_brief=macro_brief,
                     )
-                    logger.info(
-                        "News: %s company, %s global (%s); themes: '%s...'",
-                        len(company_news),
-                        len(global_news),
-                        global_source,
-                        investment_themes[:60],
-                    )
                 except Exception as e:
-                    logger.error(f"Error getting news: {e}")
+                    logger.error("Error deriving investment themes: %s", e)
 
-            rag_results, rag_api_failed = self.search_investment_books(investment_themes)
+            logger.info(
+                "News: %s company, %s global (%s); themes: '%s...'",
+                len(company_news),
+                len(global_news),
+                global_source,
+                investment_themes[:60],
+            )
+
+            raw_rag, rag_api_failed = self.search_investment_books(investment_themes)
+            rag_results = filter_rag_results(raw_rag, limit=3)
 
             book_context = ""
             if rag_results:
                 book_context = "Relevant Investment Principles from Literature:\n\n"
-                for i, result in enumerate(rag_results[:3], 1):
+                for i, result in enumerate(rag_results, 1):
                     book_context += f"{i}. From '{result['book_name']}' (Page {result['page']}):\n"
                     book_context += f"   {result['text'][:400]}{'...' if len(result['text']) > 400 else ''}\n\n"
             else:
-                book_context = "Investment literature context not available."
+                book_context = "Investment literature context not available for this run."
+
+            company_news_block = "No company-specific headlines available."
+            global_news_block = "No macro headlines available."
+            if self.news_api:
+                company_news_block = self.news_api.format_news_for_llm(company_news[:5])
+                global_news_block = self.news_api.format_news_for_llm(global_news[:5])
 
             price_stats = summarize_price_context(price_data)
             summary_snippet = (company_data.get('summary') or 'N/A')[:400]
@@ -127,47 +136,52 @@ class LambdaAPILLMClient:
 
             company_name = company_data.get('name', 'Unknown Company')
             prompt = f"""
-                You are a professional stock analyst. Analyze the company below and provide a recommendation in JSON format.
+You are a professional stock analyst. Analyze the company below and provide a recommendation in JSON format.
 
-                COMPANY:
-                - Name/Ticker: {company_name} ({ticker})
-                - Industry: {company_data.get('industry', 'N/A')}
-                - Sector: {sector}
-                - Current Price: ${company_data.get('current_price', 'N/A')}
-                - Market Cap: {self._fmt(company_data.get('market_cap'), '$')}
-                - Trailing P/E: {company_data.get('pe_ratio', 'N/A')}
-                - Forward P/E: {company_data.get('forward_pe', 'N/A')}
-                - Price/Book: {company_data.get('price_to_book', 'N/A')}
-                - Dividend Yield: {company_data.get('dividend_yield', 'N/A')}
-                - Street Recommendation: {company_data.get('recommendation', 'N/A')}
-                - Analyst Target (mean): {company_data.get('target_mean_price', 'N/A')}
-                - Analyst Target Range: {company_data.get('target_low_price', 'N/A')} - {company_data.get('target_high_price', 'N/A')}
-                - Business Summary: {summary_snippet}
+COMPANY:
+- Name/Ticker: {company_name} ({ticker})
+- Industry: {company_data.get('industry', 'N/A')}
+- Sector: {sector}
+- Current Price: ${company_data.get('current_price', 'N/A')}
+- Market Cap: {self._fmt(company_data.get('market_cap'), '$')}
+- Trailing P/E: {company_data.get('pe_ratio', 'N/A')}
+- Forward P/E: {company_data.get('forward_pe', 'N/A')}
+- Price/Book: {company_data.get('price_to_book', 'N/A')}
+- Dividend Yield: {company_data.get('dividend_yield', 'N/A')}
+- Street Recommendation (Yahoo): {company_data.get('recommendation', 'N/A')}
+- Analyst Target (mean): {company_data.get('target_mean_price', 'N/A')}
+- Analyst Target Range: {company_data.get('target_low_price', 'N/A')} - {company_data.get('target_high_price', 'N/A')}
+- Business Summary: {summary_snippet}
 
-                PRICE CONTEXT (6 months):
-                - {price_stats}
+PRICE CONTEXT (6 months):
+- {price_stats}
 
-                NEWS & THEMES:
-                - Investment themes (for literature search): {investment_themes}
-                - Macro brief: {macro_brief or 'N/A'}
-                - Relevant Investment Principles: {book_context}
+COMPANY NEWS (Finnhub):
+{company_news_block}
 
-                INSTRUCTIONS:
-                - Provide a concise BUY, HOLD, or SELL recommendation.
-                - Include a confidence score (0-100).
-                - Weigh fundamentals, price action, Street targets, news, and investment principles.
-                - List key success factors and risks.
-                - Do not invent a price target; Street targets are shown separately from Yahoo Finance.
-                - Return strictly in JSON format as below:
+MACRO CONTEXT (source: {global_source}):
+- Macro brief: {macro_brief or 'N/A'}
+{global_news_block}
 
-                {{
-                    "recommendation": "BUY|HOLD|SELL",
-                    "confidence_score": <number between 0-100>,
-                    "rationale": "<detailed explanation>",
-                    "key_factors": ["<factor 1>", "<factor 2>"],
-                    "risks": ["<risk 1>", "<risk 2>"]
-                }}
-            """
+INVESTMENT THEMES (for book search): {investment_themes}
+
+BOOK EXCERPTS (semantic search):
+{book_context}
+
+INSTRUCTIONS:
+- Provide a concise BUY, HOLD, or SELL recommendation.
+- Weigh fundamentals, price action, Street targets, the company and macro news above, and book excerpts.
+- List key success factors and risks grounded in the inputs above; do not invent facts not supported by the data.
+- Do not invent a price target; Street targets are shown separately from Yahoo Finance.
+- Return strictly in JSON format as below:
+
+{{
+    "recommendation": "BUY|HOLD|SELL",
+    "rationale": "<detailed explanation>",
+    "key_factors": ["<factor 1>", "<factor 2>"],
+    "risks": ["<risk 1>", "<risk 2>"]
+}}
+"""
             message = claude_messages_create(
                 self.client,
                 max_tokens=4096,
@@ -194,10 +208,13 @@ class LambdaAPILLMClient:
                 ) from e
 
             formatted_sources = []
-            for r in rag_results[:3]:
+            for r in rag_results:
+                chapter = (r.get("chapter") or "").strip()
+                if chapter.lower() in ("investment principles", "n/a", "unknown"):
+                    chapter = ""
                 formatted_sources.append({
                     'book': r.get('book_name', 'Unknown'),
-                    'chapter': 'Investment Principles',
+                    'chapter': chapter,
                     'page': r.get('page', 'N/A'),
                     'text_preview': r.get('text', '')[:300] + ('...' if len(r.get('text', '')) > 300 else ''),
                     'relevance_score': r.get('similarity', 0.5)
@@ -212,6 +229,7 @@ class LambdaAPILLMClient:
                 'global_news_source': global_source,
             }
             analysis['rag_api_failed'] = rag_api_failed
+            analysis['rag_had_usable_sources'] = bool(formatted_sources)
             return analysis
 
         except AnalysisUnavailableError:

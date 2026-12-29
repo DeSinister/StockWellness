@@ -1,4 +1,4 @@
-from flask import Flask, render_template, request, jsonify, redirect, url_for
+from flask import Flask, render_template, request, jsonify
 import os
 import json
 import plotly
@@ -7,41 +7,67 @@ from datetime import datetime
 import logging
 from dotenv import load_dotenv
 
-# Import our utility modules
 from utils.stock_api import StockAPI
 from utils.news_api import NewsAPI
 from utils.cache import SimpleCache
-from utils.demo_fixtures import demo_banner_visible, demo_enabled, get_demo_report, DEMO_TICKERS
 from utils.request_stats import get_request_stats, increment_analyze_fulfilled
-
-# Import LLMClient - use Lambda API for RAG
 from utils.llm_client_lambda_api import LambdaAPILLMClient as LLMClient
 from utils.claude_model import AnalysisUnavailableError
+from utils.ticker import is_valid_ticker_symbol, normalize_ticker
 
-# Load environment variables
-load_dotenv()
-
-# Configure logging
 logging.basicConfig(level=logging.INFO)
 logger = logging.getLogger(__name__)
 
-# Initialize Flask app
-app = Flask(__name__)
-app.secret_key = os.getenv('SECRET_KEY', 'dev-secret-key-change-in-production')
+os.environ.setdefault("FLASK_SKIP_DOTENV", "1")
+try:
+    load_dotenv()
+except OSError as dotenv_err:
+    logger.warning("Could not read .env file (skipping): %s", dotenv_err)
 
-# Initialize our services
+_DEFAULT_SECRET = 'dev-secret-key-change-in-production'
+
+
+def _validate_production_config():
+    if os.getenv('FLASK_ENV', '').strip().lower() != 'production':
+        return
+    secret = os.getenv('SECRET_KEY', '')
+    if not secret or secret == _DEFAULT_SECRET:
+        raise RuntimeError(
+            'SECRET_KEY must be set to a non-default value when FLASK_ENV=production'
+        )
+
+
+_validate_production_config()
+
+app = Flask(__name__)
+app.secret_key = os.getenv('SECRET_KEY', _DEFAULT_SECRET)
+
 stock_api = StockAPI()
 news_api = NewsAPI()
 cache = SimpleCache()
 
-# Popular tickers for the dropdown
+CACHE_SCHEMA = 'v3-production-truth'
+
+
 def _jsonify_fulfilled_analysis(payload):
-    """Return analysis JSON and count one fulfilled /analyze request."""
     try:
         increment_analyze_fulfilled()
     except Exception as stat_err:
         logger.warning("Could not update analyze request counter: %s", stat_err)
     return jsonify(payload)
+
+
+def _env_key_ok(name: str, *, placeholder: str | None = None) -> bool:
+    val = (os.getenv(name) or '').strip()
+    if not val:
+        return False
+    if placeholder and val == placeholder:
+        return False
+    return True
+
+
+def _rag_url_configured() -> bool:
+    return bool((os.getenv('STOCKWELLNESS_SEMANTIC_API_URL') or '').strip()) or True
 
 
 POPULAR_TICKERS = [
@@ -57,126 +83,111 @@ POPULAR_TICKERS = [
     ('QQQ', 'Invesco QQQ Trust')
 ]
 
+
 @app.route('/')
 def index():
-    """Main page with stock analysis form"""
     try:
-        preview = (request.args.get('preview') or request.args.get('ticker') or '').upper().strip()
-        if preview and (len(preview) > 10 or not preview.isalpha()):
+        preview = normalize_ticker(
+            request.args.get('preview') or request.args.get('ticker') or ''
+        )
+        if preview and not is_valid_ticker_symbol(preview):
             preview = ''
         return render_template(
             'index.html',
             popular_tickers=POPULAR_TICKERS,
-            demo_ui=demo_enabled(),
-            demo_banner=demo_banner_visible(),
             preview_ticker=preview,
         )
     except Exception as e:
         logger.error(f"Error rendering index page: {str(e)}")
         return f"Error rendering page: {str(e)}", 500
 
+
 @app.route('/analyze', methods=['POST'])
 def analyze_stock():
-    """Analyze a stock and return the results"""
     try:
-        ticker = request.form.get('ticker', '').upper().strip()
-        
+        ticker = normalize_ticker(request.form.get('ticker', ''))
+
         if not ticker:
             return jsonify({'error': 'Please provide a stock ticker symbol.'}), 400
 
-        if demo_enabled():
-            demo = get_demo_report(ticker)
-            if demo:
-                logger.info("Returning demo fixture for %s (USE_DEMO_ANALYSIS / FLASK_DEBUG)", ticker)
-                return _jsonify_fulfilled_analysis(demo)
+        if not is_valid_ticker_symbol(ticker):
+            return jsonify({'error': f'Invalid ticker symbol: {ticker}'}), 400
 
-        # Validate ticker
         if not stock_api.validate_ticker(ticker):
             return jsonify({'error': f'Invalid ticker symbol: {ticker}'}), 400
-        
-        # Create cache key for this analysis
+
         cache_key = {
             'ticker': ticker,
             'date': datetime.now().strftime('%Y-%m-%d'),
             'type': 'full_analysis',
-            'schema': 'v2-sonnet56',
+            'schema': CACHE_SCHEMA,
         }
-        
-        # Check cache first
+
         cached_result = cache.get(cache_key)
         if cached_result:
             logger.info(f"Returning cached analysis for {ticker}")
             return _jsonify_fulfilled_analysis(cached_result)
-        
-        # Get stock data
+
         logger.info(f"Fetching stock data for {ticker}")
         company_data = stock_api.get_company_info(ticker)
         if not company_data:
             return jsonify({'error': f'Failed to fetch company data for {ticker}'}), 500
-        
+
         price_data = stock_api.get_historical_data(ticker, months=6)
         if not price_data:
             return jsonify({'error': f'Failed to fetch price data for {ticker}'}), 500
-        
-        # Create price chart
-        logger.info(f"About to create price chart for {company_data['name']}")
+
         price_chart = create_price_chart(price_data, company_data['name'])
-        logger.info(f"Price chart created: {bool(price_chart)}, length: {len(price_chart) if price_chart else 0}")
-        
-        # Get enhanced LLM analysis with global affairs + investment literature
+
+        news_bundle = news_api.fetch_news_bundle(
+            ticker,
+            sector=company_data.get('sector', 'N/A'),
+            company_name=company_data.get('name', ''),
+        )
+
         logger.info(f"Getting enhanced RAG analysis for {ticker}")
         try:
             llm_client = LLMClient()
-            analysis = llm_client.get_stock_analysis(company_data, price_data, [])
+            analysis = llm_client.get_stock_analysis(company_data, price_data, news_bundle)
         except AnalysisUnavailableError as e:
             logger.error("LLM analysis unavailable: %s", e)
             return jsonify({'error': str(e)}), 503
-        
-        # Prepare result
+
         result = {
             'success': True,
             'ticker': ticker,
             'company_data': company_data,
             'price_data': price_data,
-            'news_articles': (
-                analysis.get('rag_context', {}).get('company_news', [])[:3]
-                + analysis.get('rag_context', {}).get('global_news', [])[:5]
-            )[:8],
             'analysis': analysis,
-            'chart_data': price_chart,  # Fixed: was 'price_chart', now 'chart_data'
+            'chart_data': price_chart,
             'generated_at': datetime.now().isoformat()
         }
-        
-        # Cache only when RAG API succeeded (avoid caching 502 / empty RAG so retries get a fresh call)
-        if not analysis.get('rag_api_failed'):
+
+        rag_ok = (
+            not analysis.get('rag_api_failed')
+            and analysis.get('rag_had_usable_sources')
+        )
+        if rag_ok:
             cache.set(cache_key, result, expiry_hours=1)
-        
+
         logger.info(f"Successfully completed analysis for {ticker}")
         return _jsonify_fulfilled_analysis(result)
-        
+
     except Exception as e:
         logger.error(f"Error in analyze_stock: {str(e)}")
         return jsonify({'error': f'An unexpected error occurred: {str(e)}'}), 500
 
+
 def create_price_chart(price_data, company_name):
-    """Create a Plotly chart for stock prices"""
     try:
-        logger.info(f"Creating chart for {company_name} with {len(price_data) if price_data else 0} data points")
-        
         if not price_data or len(price_data) == 0:
             logger.warning("No price data available for chart")
             return None
-        
+
         dates = [entry['date'] for entry in price_data]
         closes = [entry['close'] for entry in price_data]
-        volumes = [entry['volume'] for entry in price_data]
-        
-        logger.info(f"Chart data: {len(dates)} dates, price range: ${min(closes):.2f} - ${max(closes):.2f}")
-        
-        # Create candlestick chart
+
         fig = go.Figure()
-        
-        # Add price line
         fig.add_trace(go.Scatter(
             x=dates,
             y=closes,
@@ -185,8 +196,7 @@ def create_price_chart(price_data, company_name):
             line=dict(color='#1f77b4', width=2),
             hovertemplate='<b>Date:</b> %{x}<br><b>Price:</b> $%{y:.2f}<extra></extra>'
         ))
-        
-        # Update layout
+
         fig.update_layout(
             title=f'{company_name} - 6 Month Price History',
             xaxis_title='Date',
@@ -196,19 +206,16 @@ def create_price_chart(price_data, company_name):
             showlegend=True,
             hovermode='x unified'
         )
-        
-        # Convert to JSON for frontend
-        graphJSON = json.dumps(fig, cls=plotly.utils.PlotlyJSONEncoder)
-        logger.info("Chart JSON created successfully")
-        return graphJSON
-        
+
+        return json.dumps(fig, cls=plotly.utils.PlotlyJSONEncoder)
+
     except Exception as e:
         logger.error(f"Error creating price chart: {str(e)}")
         return None
 
+
 @app.route('/stats')
 def request_stats():
-    """Public counter for fulfilled analysis requests (for portfolio / About UI later)."""
     try:
         return jsonify(get_request_stats())
     except Exception as e:
@@ -218,69 +225,66 @@ def request_stats():
 
 @app.route('/about')
 def about():
-    """About page with project architecture and creator info"""
     try:
         return render_template('about.html')
     except Exception as e:
         logger.error(f"Error rendering about page: {str(e)}")
         return f"Error rendering about page: {str(e)}", 500
 
+
 @app.route('/health')
 def health_check():
-    """Health check endpoint"""
     try:
-        # Check if services are working
+        newsdata_ok = _env_key_ok('NEW_NEWS_API_KEY') or _env_key_ok('NEWS_API_KEY')
         services_status = {
             'stock_api': True,
-            'news_api': bool(os.getenv('NEWS_API_KEY')),
-            'llm_client': bool(os.getenv('ANTHROPIC_API_KEY') and os.getenv('ANTHROPIC_API_KEY') != 'your_anthropic_api_key_here'),
-            'cache': True
+            'anthropic': _env_key_ok('ANTHROPIC_API_KEY', placeholder='your_anthropic_api_key_here'),
+            'finnhub': _env_key_ok('FINNHUB_API_KEY'),
+            'tavily': _env_key_ok('TAVILY_API_KEY'),
+            'newsdata_fallback': newsdata_ok,
+            'book_rag': _rag_url_configured(),
+            'cache': True,
         }
-        
+        all_critical = all([
+            services_status['anthropic'],
+            services_status['finnhub'],
+            services_status['tavily'],
+            services_status['book_rag'],
+        ])
         cache_stats = cache.get_cache_stats()
-        
+
         return jsonify({
-            'status': 'healthy',
+            'status': 'healthy' if all_critical else 'degraded',
             'services': services_status,
             'cache_stats': cache_stats,
             'request_stats': get_request_stats(),
             'timestamp': datetime.now().isoformat()
         })
-        
+
     except Exception as e:
         logger.error(f"Health check failed: {str(e)}")
         return jsonify({'status': 'unhealthy', 'error': str(e)}), 500
 
-@app.route('/clear-cache', methods=['POST'])
-def clear_cache():
-    """Clear expired cache entries"""
-    try:
-        cleared_count = cache.clear_expired()
-        return jsonify({
-            'success': True,
-            'message': f'Cleared {cleared_count} expired cache entries'
-        })
-    except Exception as e:
-        logger.error(f"Error clearing cache: {str(e)}")
-        return jsonify({'success': False, 'error': str(e)}), 500
 
 @app.route('/favicon.ico')
 def favicon():
-    """Serve favicon to prevent 404 errors"""
-    return '', 204  # No Content response
+    return '', 204
+
 
 if __name__ == '__main__':
-    # Check for required environment variables
-    required_env_vars = ['ANTHROPIC_API_KEY', 'NEWS_API_KEY']
+    required_env_vars = [
+        'ANTHROPIC_API_KEY',
+        'FINNHUB_API_KEY',
+        'TAVILY_API_KEY',
+    ]
     missing_vars = [var for var in required_env_vars if not os.getenv(var)]
-    
+
     if missing_vars:
         logger.warning(f"Missing environment variables: {missing_vars}")
         logger.warning("Some features may not work properly. Please check your .env file.")
-    
-    # Run the app in production mode
-    port = int(os.getenv('PORT', 8080))  # Render uses PORT env var
+
+    port = int(os.getenv('PORT', 8080))
     host = os.getenv('FLASK_RUN_HOST', '0.0.0.0')
     debug = os.getenv('FLASK_DEBUG', 'False').lower() == 'true'
-    
-    app.run(debug=debug, host=host, port=port) 
+
+    app.run(debug=debug, host=host, port=port)

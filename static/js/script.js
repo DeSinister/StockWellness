@@ -15,9 +15,6 @@ const appState = {
         'Synthesizing recommendation…'
     ],
     currentStep: 0,
-    demoUi: false,
-    demoReports: null,
-    demoReportsReady: false,
     currentNewsIndex: 0, // For news carousel
     loadingElapsedInterval: null,
     pipelineProgressInterval: null,
@@ -25,40 +22,27 @@ const appState = {
     lastTicker: ''
 };
 
-const DEMO_TICKERS = new Set(['MSFT', 'AAPL', 'DEMO']);
+const TICKER_PATTERN = /^[A-Z][A-Z0-9.\-]{0,9}$/;
 
-async function loadDemoReports() {
-    const cfg = window.SW_CONFIG || {};
-    if (!cfg.fixtureUrl) return;
-    try {
-        const res = await fetch(cfg.fixtureUrl, { cache: 'no-cache' });
-        if (!res.ok) return;
-        appState.demoReports = await res.json();
-        appState.demoReportsReady = true;
-    } catch (e) {
-        console.warn('Demo fixtures unavailable:', e);
-    }
+function isValidTickerInput(ticker) {
+    return TICKER_PATTERN.test(String(ticker || '').toUpperCase().trim());
 }
 
-function getLocalDemoReport(ticker) {
-    const key = ticker === 'DEMO' ? 'MSFT' : ticker;
-    const base = appState.demoReports && appState.demoReports[key];
-    if (!base) return null;
-    return JSON.parse(JSON.stringify(base));
+function normalizeTickerInput(raw) {
+    return String(raw || '').toUpperCase().replace(/[^A-Z0-9.\-]/g, '');
+}
+
+function macroSourceLabel(sourceKey) {
+    const key = (sourceKey || 'none').toLowerCase();
+    if (key === 'tavily') return 'Tavily · macro brief & articles';
+    if (key === 'newsdata') return 'NewsData · macro headlines';
+    return 'Macro context unavailable for this run';
 }
 
 // Initialize Application
 async function initializeApp() {
     const cfg = window.SW_CONFIG || {};
     const params = new URLSearchParams(window.location.search);
-    appState.demoUi = Boolean(cfg.demoUi);
-    if (appState.demoUi) {
-        await loadDemoReports();
-        showDemoIndicator();
-        console.log('🎨 Demo fixtures enabled (USE_DEMO_ANALYSIS / FLASK_DEBUG)');
-    } else {
-        console.log('📡 Live analysis mode');
-    }
     setupFormHandlers();
     setupTickerChips();
     setupInteractiveElements();
@@ -67,8 +51,10 @@ async function initializeApp() {
         setupAboutPage();
     }
 
-    const previewRaw = (cfg.previewTicker || params.get('preview') || params.get('ticker') || '').toUpperCase().trim();
-    const preview = /^[A-Z]{1,10}$/.test(previewRaw) ? previewRaw : '';
+    const previewRaw = normalizeTickerInput(
+        cfg.previewTicker || params.get('preview') || params.get('ticker') || ''
+    );
+    const preview = isValidTickerInput(previewRaw) ? previewRaw : '';
     if (preview) {
         const input = document.getElementById('tickerInput');
         if (input) input.value = preview;
@@ -88,14 +74,15 @@ function setupFormHandlers() {
     form.addEventListener('submit', function(e) {
         e.preventDefault();
         
-        const ticker = tickerInput.value.trim().toUpperCase();
+        const ticker = normalizeTickerInput(tickerInput.value);
+        tickerInput.value = ticker;
         if (!ticker) {
             showDeskError('Enter a ticker symbol to run the report.');
             return;
         }
 
-        if (ticker.length > 10) {
-            showDeskError('Ticker symbols are usually 1–10 letters.');
+        if (!isValidTickerInput(ticker)) {
+            showDeskError('Use a valid ticker (letters, numbers, . or -, up to 10 characters).');
             return;
         }
         
@@ -104,7 +91,7 @@ function setupFormHandlers() {
     
     // Real-time validation
     tickerInput.addEventListener('input', function(e) {
-        let value = e.target.value.toUpperCase().replace(/[^A-Z]/g, '');
+        let value = normalizeTickerInput(e.target.value);
         e.target.value = value;
         clearAnalysisError();
 
@@ -280,15 +267,7 @@ function completePipelineProgress() {
 // Perform Analysis API Call
 async function performAnalysis(ticker) {
     try {
-        const demoHit = appState.demoUi && DEMO_TICKERS.has(ticker) && getLocalDemoReport(ticker);
-        if (demoHit) {
-            await new Promise((resolve) => setTimeout(resolve, 500));
-            completePipelineProgress();
-            displayResults(demoHit);
-            return;
-        }
-
-        // Make actual API call
+        // Make API call
         const formData = new FormData();
         formData.append('ticker', ticker);
         
@@ -440,6 +419,14 @@ function displayRecommendation(payload) {
         recommendationText.textContent = analysis.recommendation || 'N/A';
         recommendationRationale.textContent = analysis.rationale || 'No rationale available';
         priceTarget.textContent = formatStreetTargetMean(companyData);
+        const streetRec = document.getElementById('streetRecommendation');
+        if (streetRec) {
+            const label = companyData.recommendation_display
+                || (companyData.recommendation
+                    ? String(companyData.recommendation).replace(/_/g, ' ')
+                    : 'N/A');
+            streetRec.textContent = label;
+        }
         const priceTargetRange = document.getElementById('priceTargetRange');
         const rangeLabel = document.querySelector('.sw-target-range-label');
         const rangeText = formatStreetTargetRange(companyData);
@@ -519,13 +506,19 @@ function displayDetailedAnalysis(data) {
         
         // Populate fundamentals
         if (data.company_data) {
+            const cd = data.company_data;
             const fundamentals = [
-                { label: 'Market Cap', value: formatMarketCap(data.company_data.market_cap) },
-                { label: 'P/E Ratio', value: data.company_data.pe_ratio || 'N/A' },
-                { label: 'Forward P/E', value: data.company_data.forward_pe || 'N/A' },
-                { label: 'Price to Book', value: data.company_data.price_to_book || 'N/A' },
-                { label: 'Dividend Yield', value: data.company_data.dividend_yield || 'N/A' },
-                { label: 'Current Price', value: data.company_data.current_price ? `$${data.company_data.current_price}` : 'N/A' }
+                { label: 'Market Cap', value: formatMarketCap(cd.market_cap) },
+                { label: 'P/E Ratio', value: cd.pe_ratio_display || cd.pe_ratio || 'N/A' },
+                { label: 'Forward P/E', value: cd.forward_pe_display || cd.forward_pe || 'N/A' },
+                { label: 'Price to Book', value: cd.price_to_book_display || cd.price_to_book || 'N/A' },
+                { label: 'Dividend Yield', value: cd.dividend_yield_display || cd.dividend_yield || 'N/A' },
+                {
+                    label: 'Current Price',
+                    value: cd.current_price_display
+                        ? `$${cd.current_price_display}`
+                        : (cd.current_price ? `$${cd.current_price}` : 'N/A')
+                }
             ];
             
             fundamentals.forEach((fundamental, index) => {
@@ -629,6 +622,11 @@ function displayGlobalContext(ragContext) {
     if (!container) return;
     container.innerHTML = '';
 
+    const macroSourceEl = document.getElementById('macroSourceLabel');
+    if (macroSourceEl && ragContext) {
+        macroSourceEl.textContent = macroSourceLabel(ragContext.global_news_source);
+    }
+
     if (ragContext && ragContext.macro_brief) {
         const briefEl = document.createElement('p');
         briefEl.className = 'macro-brief';
@@ -671,24 +669,51 @@ function createGlobalNewsCard(article) {
     return card;
 }
 
+function isJunkBookExcerpt(text) {
+    if (!text || String(text).trim().length < 80) return true;
+    const sample = String(text).trim().slice(0, 700);
+    const lower = sample.toLowerCase();
+    const patterns = [
+        /^\s*contents\b/i,
+        /commentary on chapter/i,
+        /copyright\s*©|©\s*\d{4}/i,
+        /\ball rights reserved\b/i,
+        /may be reproduced, distributed, or transmitted/i,
+        /young investors society/i,
+        /no part of this publication/i,
+    ];
+    if (patterns.some((re) => re.test(sample))) return true;
+    if (lower.includes('copyright') && lower.includes('rights reserved')) return true;
+    if ((sample.match(/chapter/gi) || []).length >= 4 && sample.length < 500) return true;
+    const letters = sample.replace(/[^a-zA-Z]/g, '');
+    if (letters.length) {
+        const upper = letters.replace(/[^A-Z]/g, '').length;
+        if (upper / letters.length > 0.55 && lower.includes('copyright')) return true;
+    }
+    return false;
+}
+
 // Display Literature Context
 function displayLiteratureContext(ragContext) {
     const container = document.getElementById('literatureContainer');
     container.innerHTML = '';
     
-    if (ragContext && ragContext.sources) {
-        // Create a grid container like the features section
+    const raw = ragContext && Array.isArray(ragContext.sources) ? ragContext.sources : [];
+    const sources = raw.filter(
+        (s) => !isJunkBookExcerpt(s.text_preview || s.text || '')
+    );
+    if (sources.length) {
         const gridContainer = document.createElement('div');
         gridContainer.className = 'literature-grid';
-        
-        ragContext.sources.forEach((source, index) => {
+
+        sources.forEach((source, index) => {
             const card = createLiteratureCard(source, index);
             gridContainer.appendChild(card);
         });
-        
+
         container.appendChild(gridContainer);
     } else {
-        container.innerHTML = '<p class="text-center">No investment literature context available.</p>';
+        container.innerHTML = '<p class="sw-empty text-center">No book excerpts matched this run. Try again in a moment if book search was warming up.</p>';
     }
 }
 
@@ -697,22 +722,20 @@ function displayReferences(data) {
     const container = document.getElementById('referencesContainer');
     container.innerHTML = '';
     
-    // Combine all news sources
+    const ragContext = data.analysis && data.analysis.rag_context ? data.analysis.rag_context : {};
+    const combined = [
+        ...(ragContext.company_news || []),
+        ...(ragContext.global_news || [])
+    ];
+    const seen = new Set();
     const allSources = [];
-    
-    // Add global news
-    if (data.analysis.rag_context && data.analysis.rag_context.company_news) {
-        allSources.push(...data.analysis.rag_context.company_news);
-    }
-    if (data.analysis.rag_context && data.analysis.rag_context.global_news) {
-        allSources.push(...data.analysis.rag_context.global_news);
-    }
-    
-    // Add any other news articles
-    if (data.news_articles) {
-        allSources.push(...data.news_articles);
-    }
-    
+    combined.forEach((article) => {
+        const key = (article.url || '') + '|' + (article.title || '');
+        if (!key || seen.has(key)) return;
+        seen.add(key);
+        allSources.push(article);
+    });
+
     if (allSources.length > 0) {
         // Create APA style reference list
         const referenceList = document.createElement('div');
@@ -785,13 +808,26 @@ function createLiteratureCard(source, index) {
 
     const ref = document.createElement('div');
     ref.className = 'book-reference';
-    const ch = document.createElement('span');
-    ch.className = 'chapter-info';
-    ch.textContent = source.chapter ? `Chapter: ${source.chapter}` : '';
-    const pg = document.createElement('span');
-    pg.className = 'page-info';
-    pg.textContent = source.page != null ? `Page: ${source.page}` : '';
-    ref.append(ch, pg);
+    const chapterLabel = (source.chapter || '').trim();
+    const showChapter =
+        chapterLabel &&
+        !/^investment principles$/i.test(chapterLabel);
+    const pageNum = source.page;
+    const showPage = pageNum != null && pageNum !== '' && pageNum !== 'N/A';
+    if (showChapter || showPage) {
+        if (showChapter) {
+            const ch = document.createElement('span');
+            ch.className = 'chapter-info';
+            ch.textContent = `Chapter: ${chapterLabel}`;
+            ref.appendChild(ch);
+        }
+        if (showPage) {
+            const pg = document.createElement('span');
+            pg.className = 'page-info';
+            pg.textContent = `Page: ${pageNum}`;
+            ref.appendChild(pg);
+        }
+    }
 
     const excerpt = document.createElement('p');
     excerpt.className = 'book-excerpt';
@@ -1185,27 +1221,6 @@ const notificationStyles = `
     to { opacity: 1; transform: translateY(0); }
 }
 
-/* Dev demo indicator */
-.caching-indicator {
-    position: fixed;
-    bottom: 20px;
-    left: 20px;
-    background: #1e40af;
-    color: white;
-    padding: 8px 16px;
-    border-radius: 20px;
-    font-size: 12px;
-    font-weight: 600;
-    z-index: 1000;
-    animation: pulse 2s infinite;
-    cursor: pointer;
-    transition: all 0.3s ease;
-}
-
-.caching-indicator:hover {
-    transform: scale(1.05);
-    box-shadow: 0 4px 12px rgba(0, 0, 0, 0.3);
-}
 `;
 
 // Inject notification styles
@@ -1213,24 +1228,12 @@ const styleElement = document.createElement('style');
 styleElement.textContent = notificationStyles;
 document.head.appendChild(styleElement);
 
-function showDemoIndicator() {
-    if (!appState.demoUi) return;
-    const existing = document.querySelector('.caching-indicator');
-    if (existing) existing.remove();
-
-    const indicator = document.createElement('div');
-    indicator.className = 'caching-indicator';
-    indicator.setAttribute('role', 'status');
-    indicator.innerHTML = '<i class="fas fa-flask"></i> Demo MSFT / AAPL';
-    document.body.appendChild(indicator);
-}
-
 function setupAboutPage() {
     setupAboutScrollSpy();
 }
 
 function setupAboutScrollSpy() {
-    const tocLinks = document.querySelectorAll('.sw-about-toc a[href^="#"]');
+    const tocLinks = document.querySelectorAll('.sw-aside-list--jump a[href^="#"], .sw-about-toc a[href^="#"]');
     if (!tocLinks.length) return;
 
     const sectionIds = Array.from(tocLinks)
@@ -1266,8 +1269,6 @@ function setupAboutScrollSpy() {
 
 // Developer convenience functions (available in console)
 window.StockWellness = {
-    preview: (ticker = 'MSFT') => startAnalysis(String(ticker).toUpperCase()),
-    demoTickers: () => Array.from(DEMO_TICKERS),
-    reloadFixtures: () => loadDemoReports(),
+    preview: (ticker = 'MSFT') => startAnalysis(normalizeTickerInput(ticker)),
     currentState: () => appState
 }; 

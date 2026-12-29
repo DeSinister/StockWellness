@@ -1,8 +1,9 @@
 import logging
 import os
+import re
 from concurrent.futures import ThreadPoolExecutor
-from datetime import datetime, timedelta
-from typing import Dict, List, Optional, Tuple
+from datetime import datetime, timedelta, timezone
+from typing import Dict, List, Tuple
 
 import requests
 
@@ -29,7 +30,7 @@ class NewsAPI:
             logger.warning("TAVILY_API_KEY not configured")
 
     def fetch_news_bundle(
-        self, ticker: str, sector: str = "N/A", days: int = 14
+        self, ticker: str, sector: str = "N/A", company_name: str = "", days: int = 14
     ) -> Dict:
         """Fetch company + global news in parallel. Global uses Tavily first, then NewsData."""
         ticker = (ticker or "").upper().strip()
@@ -39,7 +40,9 @@ class NewsAPI:
         global_source = "none"
 
         with ThreadPoolExecutor(max_workers=2) as executor:
-            company_future = executor.submit(self.get_company_news, ticker, days)
+            company_future = executor.submit(
+                self.get_company_news, ticker, days, company_name=company_name
+            )
             global_future = executor.submit(self.get_global_market_context, sector)
             try:
                 company_news = company_future.result(timeout=15)
@@ -57,7 +60,43 @@ class NewsAPI:
             "global_source": global_source,
         }
 
-    def get_company_news(self, ticker: str, days: int = 14, max_articles: int = 8) -> List[Dict]:
+    @staticmethod
+    def _company_name_hints(company_name: str) -> List[str]:
+        name = (company_name or "").strip()
+        if not name or name == "N/A":
+            return []
+        hints = [name.lower()]
+        first = name.split()[0].lower()
+        if len(first) >= 3:
+            hints.append(first)
+        return hints
+
+    def _article_matches_company(
+        self, article: Dict, ticker: str, company_name: str
+    ) -> bool:
+        ticker_u = (ticker or "").upper()
+        text = " ".join(
+            [
+                article.get("title") or "",
+                article.get("description") or "",
+            ]
+        ).lower()
+        if ticker_u.lower() in text:
+            return True
+        if re.search(rf"\b{re.escape(ticker_u)}\b", text, re.I):
+            return True
+        for hint in self._company_name_hints(company_name):
+            if hint in text:
+                return True
+        return False
+
+    def get_company_news(
+        self,
+        ticker: str,
+        days: int = 14,
+        max_articles: int = 8,
+        company_name: str = "",
+    ) -> List[Dict]:
         if not ticker or not self.finnhub_key:
             return []
 
@@ -79,7 +118,7 @@ class NewsAPI:
                 return []
 
             articles = []
-            for item in raw[: max_articles * 2]:
+            for item in raw[: max_articles * 3]:
                 headline = item.get("headline") or ""
                 if not headline:
                     continue
@@ -88,23 +127,24 @@ class NewsAPI:
                 ts = item.get("datetime")
                 if ts:
                     try:
-                        published = datetime.utcfromtimestamp(ts).isoformat() + "Z"
+                        published = datetime.fromtimestamp(ts, tz=timezone.utc).isoformat()
                     except (TypeError, ValueError, OSError):
                         published = str(ts)
-                articles.append(
-                    {
-                        "title": headline,
-                        "description": (summary or "No summary available.")[:500],
-                        "url": item.get("url") or "",
-                        "source": item.get("source") or "Finnhub",
-                        "published_at": published,
-                        "category": item.get("category", "company"),
-                    }
-                )
+                candidate = {
+                    "title": headline,
+                    "description": (summary or "No summary available.")[:500],
+                    "url": item.get("url") or "",
+                    "source": item.get("source") or "Finnhub",
+                    "published_at": published,
+                    "category": item.get("category", "company"),
+                }
+                if not self._article_matches_company(candidate, ticker, company_name):
+                    continue
+                articles.append(candidate)
                 if len(articles) >= max_articles:
                     break
 
-            logger.info("Finnhub returned %s articles for %s", len(articles), ticker)
+            logger.info("Finnhub returned %s relevant articles for %s", len(articles), ticker)
             return articles
         except requests.RequestException as exc:
             logger.error("Finnhub network error: %s", exc)
@@ -122,12 +162,18 @@ class NewsAPI:
             return articles, brief, "tavily"
 
         articles = self.get_global_affairs_news(max_articles=8)
-        if articles and not self._is_demo_news(articles):
+        if articles:
             return articles, "", "newsdata"
 
-        if articles:
-            return articles, "", "demo"
         return [], "", "none"
+
+    @staticmethod
+    def _tavily_published_at(item: Dict) -> str:
+        for key in ("published_date", "published_at", "date"):
+            val = item.get(key)
+            if val:
+                return str(val)
+        return ""
 
     def get_global_context_tavily(
         self, sector: str = "stock market", max_results: int = 5
@@ -163,13 +209,16 @@ class NewsAPI:
                 if not title:
                     continue
                 content = item.get("content") or ""
+                pub = self._tavily_published_at(item)
+                if not pub:
+                    pub = datetime.now(timezone.utc).isoformat()
                 articles.append(
                     {
                         "title": title,
                         "description": (content or title)[:500],
                         "url": item.get("url") or "",
                         "source": "Tavily",
-                        "published_at": datetime.utcnow().isoformat() + "Z",
+                        "published_at": pub,
                         "category": "global",
                     }
                 )
@@ -187,13 +236,12 @@ class NewsAPI:
         topics=None,
         days=7,
         max_articles=15,
-        use_demo_on_failure: bool = True,
     ):
         """NewsData.io fallback for global headlines."""
         topics = topics or ["Global Tension", "Federal Reserve", "Interest Rates"]
         if not self.newsdata_key:
             logger.error("NewsData API key not configured")
-            return self._get_demo_global_news(topics) if use_demo_on_failure else []
+            return []
 
         try:
             params = {
@@ -209,7 +257,7 @@ class NewsAPI:
             data = response.json()
             if data.get("status") != "success":
                 logger.error("NewsData error: %s", data.get("message", "Unknown"))
-                return self._get_demo_global_news(topics) if use_demo_on_failure else []
+                return []
 
             raw_articles = data.get("results", [])
             articles = []
@@ -244,10 +292,10 @@ class NewsAPI:
             return articles
         except requests.RequestException as exc:
             logger.error("NewsData network error: %s", exc)
-            return self._get_demo_global_news(topics) if use_demo_on_failure else []
+            return []
         except Exception as exc:
             logger.error("NewsData error: %s", exc)
-            return self._get_demo_global_news(topics) if use_demo_on_failure else []
+            return []
 
     def format_news_for_llm(self, articles):
         if not articles:
@@ -259,43 +307,3 @@ class NewsAPI:
             formatted_news += f"   Summary: {article.get('description', '')}\n"
             formatted_news += f"   Published: {article.get('published_at', '')}\n\n"
         return formatted_news
-
-    @staticmethod
-    def _is_demo_news(articles: List[Dict]) -> bool:
-        if not articles:
-            return False
-        sample = (articles[0].get("url") or "") + (articles[0].get("content") or "")
-        return "example.com" in sample or "[Demo]" in sample
-
-    def _get_demo_global_news(self, topics):
-        demo_articles = [
-            {
-                "title": "Iran Threatens Strait of Hormuz Closure Amid Rising Oil Tensions",
-                "description": "Escalating tensions could affect oil supply and equity volatility.",
-                "url": "https://example.com/energy/iran-hormuz",
-                "source": "Energy Intelligence",
-                "published_at": (datetime.now() - timedelta(hours=3)).isoformat() + "Z",
-                "content": "[Demo]",
-                "category": "global",
-            },
-            {
-                "title": "US-China Trade Relations Deteriorate as New Tariffs Take Effect",
-                "description": "Tariff escalation may disrupt supply chains and hit technology names.",
-                "url": "https://example.com/trade/us-china-tariffs",
-                "source": "Global Trade Monitor",
-                "published_at": (datetime.now() - timedelta(hours=6)).isoformat() + "Z",
-                "content": "[Demo]",
-                "category": "global",
-            },
-            {
-                "title": "Federal Reserve Signals Rate Path Following Inflation Data",
-                "description": "Rates policy remains a key driver for growth vs defensive positioning.",
-                "url": "https://example.com/economics/fed-rates",
-                "source": "Financial Times",
-                "published_at": (datetime.now() - timedelta(hours=12)).isoformat() + "Z",
-                "content": "[Demo]",
-                "category": "global",
-            },
-        ]
-        logger.info("Using demo global affairs articles for topics: %s", topics)
-        return demo_articles

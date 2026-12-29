@@ -1,20 +1,46 @@
 import json
 import os
 import hashlib
+import tempfile
 from datetime import datetime, timedelta
 import logging
 
 logging.basicConfig(level=logging.INFO)
 logger = logging.getLogger(__name__)
 
+
+def _resolve_cache_dir(explicit_dir: str | None = None) -> str:
+    if explicit_dir:
+        return explicit_dir
+    env_dir = os.getenv("STOCKWELLNESS_CACHE_DIR")
+    if env_dir:
+        return env_dir
+
+    project_cache = os.path.abspath(
+        os.path.join(os.path.dirname(__file__), os.pardir, "cache")
+    )
+    probe = os.path.join(project_cache, ".cache_rw_probe")
+    try:
+        os.makedirs(project_cache, exist_ok=True)
+        with open(probe, "w", encoding="utf-8") as handle:
+            handle.write("1")
+        with open(probe, encoding="utf-8") as handle:
+            handle.read()
+        os.remove(probe)
+        return project_cache
+    except OSError:
+        fallback = os.path.join(tempfile.gettempdir(), "stockwellness-cache")
+        os.makedirs(fallback, exist_ok=True)
+        logger.warning(
+            "Project cache folder not readable/writable; using %s", fallback
+        )
+        return fallback
+
+
 class SimpleCache:
-    def __init__(self, cache_dir="cache", default_expiry_hours=1):
-        self.cache_dir = cache_dir
+    def __init__(self, cache_dir=None, default_expiry_hours=1):
+        self.cache_dir = _resolve_cache_dir(cache_dir)
         self.default_expiry_hours = default_expiry_hours
-        
-        # Create cache directory if it doesn't exist
-        if not os.path.exists(cache_dir):
-            os.makedirs(cache_dir)
     
     def _get_cache_key(self, key_data):
         """Generate a hash-based cache key"""

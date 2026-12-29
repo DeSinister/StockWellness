@@ -9,200 +9,219 @@
         <p class="sw-about-rail-title">StockWellness</p>
         <nav class="sw-about-toc" aria-label="Page sections">
             <a href="#about-purpose">Overview</a>
-            <a href="#about-run">When you run a ticker</a>
-            <a href="#about-report">What’s on the report</a>
-            <a href="#about-creator">Creator</a>
+            <a href="#about-report">The report</a>
+            <a href="#about-pipeline">Pipeline</a>
             <a href="#about-stack">Sources</a>
             <a href="#about-books">Book corpus</a>
         </nav>
         <div class="sw-about-rail-actions">
-            <a class="sw-about-btn" href="/">Run a ticker</a>
-            <a class="sw-about-btn sw-about-btn--ghost" href="mailto:n.desai@queensu.ca">Email</a>
+            <a class="sw-about-btn" href="{{ url_for('index', ticker='MSFT') }}">Try MSFT</a>
+            <a class="sw-about-btn sw-about-btn--ghost" href="/">Run a ticker</a>
         </div>
     </aside>
 
     <div class="sw-about-column">
-    <article class="sw-about-doc">
-        <header class="sw-about-mast" id="about-purpose">
-            <h1 class="sw-about-title">StockWellness</h1>
-            <p class="sw-about-lead">
-                Type a stock ticker and get one scrollable research brief—not a chat. Each run combines live
-                price and company stats, recent headlines, wider market context, and short quotes from classic
-                investing books, then adds a plain-language BUY/HOLD/SELL view with reasons you can compare to the
-                numbers and articles underneath.
-            </p>
-            <p class="sw-about-lead">
-                The point is learning how to read a stock story: what changed, what might matter, and where the
-                evidence lives. <a href="/">Home</a> is the whole product—enter a symbol, wait for the brief, read
-                top to bottom.
-            </p>
-            <p class="sw-about-lead sw-about-lead--note">
-                Not financial advice or a brokerage.
-            </p>
-            <p class="sw-about-cta">
-                <a href="{{ url_for('index', ticker='MSFT') }}">Try MSFT on Home →</a>
-            </p>
-        </header>
+        <article class="sw-about-doc">
+            <header class="sw-about-mast" id="about-purpose">
+                <h1 class="sw-about-title">One pipeline, one sourced brief</h1>
+                <p class="sw-about-lead">
+                    Enter a ticker on Home and get a scrollable equity memo—not a chat. Yahoo fundamentals and price history,
+                    Finnhub company news, Tavily macro context, semantic excerpts from six investing books, and a Claude
+                    BUY/HOLD/SELL thesis with every block labeled so you can see what is live data and what is synthesis.
+                </p>
+                <p class="sw-about-lead sw-about-lead--note">
+                    Educational research only. Not financial advice or a brokerage.
+                </p>
+                <p class="sw-about-sources-line" aria-label="Data sources">
+                    <span>Yahoo Finance</span>
+                    <span>Finnhub</span>
+                    <span>Tavily</span>
+                    <span>AWS book search</span>
+                    <span>Claude</span>
+                </p>
+            </header>
 
-        <section class="sw-about-block" id="about-run">
-            <h2 class="sw-about-h2">When you run a ticker</h2>
-            <p class="sw-about-muted">
-                One request, one report. Nothing to install—you use the form on Home like any other website.
-            </p>
+            <section class="sw-about-block" id="about-report">
+                <h2 class="sw-about-h2">What lands on the report</h2>
+                <p class="sw-about-muted">
+                    The live brief always uses the same six sections you see after a run on Home. First request for a ticker
+                    can take up to about a minute; repeat views for the same symbol may load from cache for roughly an hour.
+                </p>
 
-            <ol class="sw-about-steps sw-about-steps--run">
-                <li>
-                    <strong>You submit a symbol</strong>
-                    <span>The site asks its server for a full brief on that stock (same ticker you typed).</span>
-                </li>
-                <li>
-                    <strong>Quotes and chart land first</strong>
-                    <span>Current price, key company fields, and a recent price chart from Yahoo Finance.</span>
-                </li>
-                <li>
-                    <strong>News and books are gathered</strong>
-                    <span>Headlines about the company (Finnhub), macro and sector stories (Tavily), then matching
-                    passages from the investing-book library based on what’s in the news.</span>
-                </li>
-                <li>
-                    <strong>The brief is written and laid out</strong>
-                    <span>An AI step turns those inputs into a recommendation, short thesis, drivers, and risks;
-                    the page fills six sections in order. The first run of the day can take up to about a minute;
-                    repeating the same ticker later the same day is usually faster.</span>
-                </li>
-            </ol>
-
-            <figure class="sw-about-figure">
-                <img src="{{ url_for('static', filename='images/stock_wellness_architecture.png') }}"
-                     alt="Diagram: ticker in, market data and news collected, book excerpts retrieved, brief returned to the browser"
-                     width="960" height="540" loading="lazy" decoding="async">
-                <figcaption>High-level picture of one analysis—not a setup guide.</figcaption>
-            </figure>
-        </section>
-
-        <section class="sw-about-block" id="about-report">
-            <h2 class="sw-about-h2">What’s on the report</h2>
-            <p class="sw-about-muted">
-                Roman numerals are just labels on Home. Scroll I through VI—the same order every time.
-            </p>
-
-            <div class="sw-about-report-grid">
-                <article class="sw-about-report-card">
-                    <p class="sw-about-report-label">Section I</p>
-                    <h3 class="sw-about-report-title">Verdict and thesis</h3>
-                    <p>BUY, HOLD, or SELL plus a short write-up of why. You’ll also see Wall Street’s average
-                    price target from Yahoo—separate from the AI call, so you can compare.</p>
-                </article>
-                <article class="sw-about-report-card">
-                    <p class="sw-about-report-label">Section II</p>
-                    <h3 class="sw-about-report-title">Numbers and chart</h3>
-                    <p>Key metrics and the price chart, plus bullet lists of main drivers and risks pulled from
-                    the written brief.</p>
-                </article>
-                <article class="sw-about-report-card">
-                    <p class="sw-about-report-label">Section III</p>
-                    <h3 class="sw-about-report-title">Company headlines</h3>
-                    <p>Recent news about the issuer—what people are saying about this stock right now.</p>
-                </article>
-                <article class="sw-about-report-card">
-                    <p class="sw-about-report-label">Section IV</p>
-                    <h3 class="sw-about-report-title">Market and sector context</h3>
-                    <p>Bigger-picture stories and a short macro note so the company news isn’t floating in a vacuum.</p>
-                </article>
-                <article class="sw-about-report-card">
-                    <p class="sw-about-report-label">Section V</p>
-                    <h3 class="sw-about-report-title">From the investing books</h3>
-                    <p>Excerpts from the corpus below, chosen to echo themes in the news—not generic quotes.</p>
-                </article>
-                <article class="sw-about-report-card">
-                    <p class="sw-about-report-label">Section VI</p>
-                    <h3 class="sw-about-report-title">News references</h3>
-                    <p>Links to the news articles used in the brief (APA-style list). Book pages are cited in
-                    Section V, not repeated here.</p>
-                </article>
-            </div>
-        </section>
-
-    </article>
-
-    <section class="sw-about-creator-band" id="about-creator" aria-labelledby="about-creator-heading">
-        <p class="sw-about-creator-tag" id="about-creator-heading">Creator</p>
-        <h2 class="sw-about-creator-name">Nishq Poorav Desai</h2>
-        <p class="sw-about-creator-role">Applied AI Engineer</p>
-        <div class="sw-about-creator-bio">
-            <p>
-                StockWellness is a portfolio demo of that idea: automate the boring collection step (quotes, news,
-                retrieval) and spend human time on judgment—does the story match the numbers?
-            </p>
-            <p>
-                Nishq works on agentic LLM systems and retrieval in production (banking data quality, trip planning,
-                nutrition from barcodes). MSc, publications at WACV and ICPR, 130+ citations.
-            </p>
-            <p class="sw-about-creator-hiring">Open to applied AI and ML engineering roles.</p>
-        </div>
-        <div class="sw-about-creator-foot">
-            <a class="sw-about-btn sw-about-btn--creator" href="mailto:n.desai@queensu.ca">Email</a>
-            <a class="sw-about-btn sw-about-btn--creator-ghost" href="https://www.linkedin.com/in/nishq/" target="_blank" rel="noopener noreferrer">LinkedIn</a>
-            <a class="sw-about-btn sw-about-btn--creator-ghost" href="https://github.com/DeSinister" target="_blank" rel="noopener noreferrer">GitHub</a>
-            <a class="sw-about-btn sw-about-btn--creator-ghost" href="https://scholar.google.com/citations?user=m2uTpYIAAAAJ&amp;hl=en" target="_blank" rel="noopener noreferrer">Scholar</a>
-        </div>
-    </section>
-
-    <article class="sw-about-doc">
-        <section class="sw-about-block" id="about-stack">
-            <h2 class="sw-about-h2">Sources</h2>
-            <p class="sw-about-muted">Where each part of the brief comes from—no account required to read a report on Home.</p>
-            <table class="sw-about-table">
-                <tbody>
-                    <tr><th scope="row">Prices &amp; company facts</th><td>Yahoo Finance</td></tr>
-                    <tr><th scope="row">Company news</th><td>Finnhub</td></tr>
-                    <tr><th scope="row">Macro &amp; sector news</th><td>Tavily (with configured fallbacks)</td></tr>
-                    <tr><th scope="row">Book excerpts</th><td>Semantic search over the six-title corpus (hosted search API)</td></tr>
-                    <tr><th scope="row">Recommendation text</th><td>Claude (Anthropic), using the gathered context only</td></tr>
-                </tbody>
-            </table>
-        </section>
-
-        <section class="sw-about-block sw-about-block--ink" id="about-books">
-            <h2 class="sw-about-h2">Book corpus</h2>
-            <p class="sw-about-muted">Six investing books indexed for semantic search. Scroll the shelf. Section V shows excerpts in the live report.</p>
-            <div class="sw-about-shelf-wrap">
-                <div class="sw-about-shelf" tabindex="0" aria-label="Scrollable book covers">
-                    <figure class="sw-about-shelf-item">
-                        <img src="{{ url_for('static', filename='images/books/the-intelligent-investor.png') }}"
-                             alt="The Intelligent Investor" width="140" height="210" loading="lazy" decoding="async">
-                        <figcaption>The Intelligent Investor</figcaption>
-                    </figure>
-                    <figure class="sw-about-shelf-item">
-                        <img src="{{ url_for('static', filename='images/books/a-random-walk-down-wall-street.png') }}"
-                             alt="A Random Walk Down Wall Street" width="140" height="210" loading="lazy" decoding="async">
-                        <figcaption>A Random Walk Down Wall Street</figcaption>
-                    </figure>
-                    <figure class="sw-about-shelf-item">
-                        <img src="{{ url_for('static', filename='images/books/common-stocks-and-uncommon-profits.png') }}"
-                             alt="Common Stocks and Uncommon Profits" width="140" height="210" loading="lazy" decoding="async">
-                        <figcaption>Common Stocks and Uncommon Profits</figcaption>
-                    </figure>
-                    <figure class="sw-about-shelf-item">
-                        <img src="{{ url_for('static', filename='images/books/one-up-on-wall-street.png') }}"
-                             alt="One Up On Wall Street" width="140" height="210" loading="lazy" decoding="async">
-                        <figcaption>One Up On Wall Street</figcaption>
-                    </figure>
-                    <figure class="sw-about-shelf-item">
-                        <img src="{{ url_for('static', filename='images/books/the-little-book-of-common-sense-investing.png') }}"
-                             alt="The Little Book of Common Sense Investing" width="140" height="210" loading="lazy" decoding="async">
-                        <figcaption>The Little Book of Common Sense Investing</figcaption>
-                    </figure>
-                    <figure class="sw-about-shelf-item">
-                        <img src="{{ url_for('static', filename='images/books/stock-investing-101.png') }}"
-                             alt="Stock Investing 101" width="140" height="210" loading="lazy" decoding="async">
-                        <figcaption>Stock Investing 101</figcaption>
-                    </figure>
+                <div class="sw-about-table-wrap" role="region" aria-label="Report sections I through VI">
+                    <table class="sw-about-table sw-about-table--map">
+                        <thead>
+                            <tr>
+                                <th scope="col">Section</th>
+                                <th scope="col">What you read</th>
+                                <th scope="col">Source</th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                            <tr>
+                                <th scope="row">I</th>
+                                <td>Recommendation, thesis, key drivers and risks; Street consensus shown separately from the AI call</td>
+                                <td>Claude + Yahoo targets</td>
+                            </tr>
+                            <tr>
+                                <th scope="row">II</th>
+                                <td>Fundamentals snapshot and six-month Plotly price chart</td>
+                                <td>Yahoo Finance</td>
+                            </tr>
+                            <tr>
+                                <th scope="row">III</th>
+                                <td>Company headlines for the issuer you asked for</td>
+                                <td>Finnhub</td>
+                            </tr>
+                            <tr>
+                                <th scope="row">IV</th>
+                                <td>Macro and sector brief with supporting articles</td>
+                                <td>Tavily (NewsData.io if Tavily is empty)</td>
+                            </tr>
+                            <tr>
+                                <th scope="row">V</th>
+                                <td>Passages from the six-book corpus, ranked by similarity to current news themes</td>
+                                <td>Lambda semantic search</td>
+                            </tr>
+                            <tr>
+                                <th scope="row">VI</th>
+                                <td>APA-style list of news URLs used in the brief</td>
+                                <td>Fetched articles</td>
+                            </tr>
+                        </tbody>
+                    </table>
                 </div>
-                <p class="sw-about-shelf-scroll" aria-hidden="true">← scroll →</p>
-            </div>
-        </section>
-    </article>
+            </section>
+
+            <section class="sw-about-block" id="about-pipeline">
+                <h2 class="sw-about-h2">When you run a ticker</h2>
+                <p class="sw-about-muted">
+                    One <code>POST /analyze</code> request. The server normalizes the symbol, loads market data, fetches news in parallel,
+                    derives themes for book search, filters retrieval noise, then asks Claude for structured JSON. Map this flow on a live
+                    <a href="{{ url_for('index', ticker='MSFT') }}">MSFT run</a>.
+                </p>
+
+                <ol class="sw-about-flow" aria-label="End-to-end request path">
+                    <li>
+                        <span class="sw-about-flow-src">Ingress</span>
+                        <span class="sw-about-flow-desc">Ticker validated against Yahoo; cache checked by ticker, date, and schema.</span>
+                    </li>
+                    <li>
+                        <span class="sw-about-flow-src">Market</span>
+                        <span class="sw-about-flow-desc">Company facts, Street targets, six months of OHLC—feeds section II and the chart.</span>
+                    </li>
+                    <li>
+                        <span class="sw-about-flow-src">News</span>
+                        <span class="sw-about-flow-desc">Finnhub issuer headlines plus Tavily macro brief (NewsData only as fallback).</span>
+                    </li>
+                    <li>
+                        <span class="sw-about-flow-src">Themes</span>
+                        <span class="sw-about-flow-desc">Claude reads the news bundle and names investment themes that steer book retrieval.</span>
+                    </li>
+                    <li>
+                        <span class="sw-about-flow-src">Books</span>
+                        <span class="sw-about-flow-desc">Lambda + embeddings return ranked excerpts; junk chunks are filtered before synthesis.</span>
+                    </li>
+                    <li>
+                        <span class="sw-about-flow-src">Verdict</span>
+                        <span class="sw-about-flow-desc">Claude writes BUY/HOLD/SELL, rationale, factors, and risks—sections I and VI on Home.</span>
+                    </li>
+                </ol>
+
+                <ul class="sw-about-timeline">
+                    <li class="sw-about-timeline-item">
+                        <p class="sw-about-timeline-kicker">Parallel I/O</p>
+                        <p class="sw-about-timeline-text">
+                            Yahoo and the news bundle run together so the UI is not waiting on headlines after quotes finish.
+                        </p>
+                    </li>
+                    <li class="sw-about-timeline-item">
+                        <p class="sw-about-timeline-kicker">Cold start honesty</p>
+                        <p class="sw-about-timeline-text">
+                            The first book-search call on AWS can take 30–90 seconds; loading copy on Home states that explicitly.
+                        </p>
+                    </li>
+                    <li class="sw-about-timeline-item">
+                        <p class="sw-about-timeline-kicker">Cache policy</p>
+                        <p class="sw-about-timeline-text">
+                            Reports cache for about an hour only when book excerpts came back usable—partial or failed RAG is not stored.
+                        </p>
+                    </li>
+                </ul>
+            </section>
+
+            <section class="sw-about-block" id="about-who">
+                <h2 class="sw-about-h2">Who this is for</h2>
+                <ul class="sw-about-diff">
+                    <li>
+                        <strong>Recruiters and hiring managers</strong>
+                        <span>Skim pipeline and sources here, then run a ticker on Home and trace each section to the table above—this is a live ML portfolio artifact, not a slide deck.</span>
+                    </li>
+                    <li>
+                        <strong>Curious readers</strong>
+                        <span>Pick a symbol you follow and read sections I–VI top to bottom. You do not need API keys or jargon; sources are named in the UI.</span>
+                    </li>
+                </ul>
+            </section>
+        </article>
+
+        <article class="sw-about-doc">
+            <section class="sw-about-block" id="about-stack">
+                <h2 class="sw-about-h2">Sources and stack</h2>
+                <table class="sw-about-table">
+                    <tbody>
+                        <tr><th scope="row">Surface</th><td>Flask, Jinja, <code>report-ui.css</code>, Plotly charts</td></tr>
+                        <tr><th scope="row">Prices &amp; fundamentals</th><td>Yahoo Finance (<code>yfinance</code>)</td></tr>
+                        <tr><th scope="row">Company news</th><td>Finnhub</td></tr>
+                        <tr><th scope="row">Macro news</th><td>Tavily, with NewsData.io fallback</td></tr>
+                        <tr><th scope="row">Book excerpts</th><td>AWS Lambda + API Gateway, <code>all-mpnet-base-v2</code> on S3 corpus</td></tr>
+                        <tr><th scope="row">Synthesis</th><td>Anthropic Claude (themes + verdict JSON)</td></tr>
+                        <tr><th scope="row">Deploy</th><td>Render + Gunicorn; <code>GET /health</code> for key checks</td></tr>
+                    </tbody>
+                </table>
+            </section>
+
+            <section class="sw-about-block sw-about-block--ink" id="about-books">
+                <h2 class="sw-about-h2">Book corpus</h2>
+                <p class="sw-about-muted">Six titles indexed for semantic search. Section V on the live report shows the passages that matched your run.</p>
+                <div class="sw-about-shelf-wrap">
+                    <div class="sw-about-shelf" tabindex="0" aria-label="Scrollable book covers">
+                        <figure class="sw-about-shelf-item">
+                            <img src="{{ url_for('static', filename='images/books/the-intelligent-investor.png') }}"
+                                 alt="The Intelligent Investor" width="140" height="210" loading="lazy" decoding="async">
+                            <figcaption>The Intelligent Investor</figcaption>
+                        </figure>
+                        <figure class="sw-about-shelf-item">
+                            <img src="{{ url_for('static', filename='images/books/a-random-walk-down-wall-street.png') }}"
+                                 alt="A Random Walk Down Wall Street" width="140" height="210" loading="lazy" decoding="async">
+                            <figcaption>A Random Walk Down Wall Street</figcaption>
+                        </figure>
+                        <figure class="sw-about-shelf-item">
+                            <img src="{{ url_for('static', filename='images/books/common-stocks-and-uncommon-profits.png') }}"
+                                 alt="Common Stocks and Uncommon Profits" width="140" height="210" loading="lazy" decoding="async">
+                            <figcaption>Common Stocks and Uncommon Profits</figcaption>
+                        </figure>
+                        <figure class="sw-about-shelf-item">
+                            <img src="{{ url_for('static', filename='images/books/one-up-on-wall-street.png') }}"
+                                 alt="One Up On Wall Street" width="140" height="210" loading="lazy" decoding="async">
+                            <figcaption>One Up On Wall Street</figcaption>
+                        </figure>
+                        <figure class="sw-about-shelf-item">
+                            <img src="{{ url_for('static', filename='images/books/the-little-book-of-common-sense-investing.png') }}"
+                                 alt="The Little Book of Common Sense Investing" width="140" height="210" loading="lazy" decoding="async">
+                            <figcaption>The Little Book of Common Sense Investing</figcaption>
+                        </figure>
+                        <figure class="sw-about-shelf-item">
+                            <img src="{{ url_for('static', filename='images/books/stock-investing-101.png') }}"
+                                 alt="Stock Investing 101" width="140" height="210" loading="lazy" decoding="async">
+                            <figcaption>Stock Investing 101</figcaption>
+                        </figure>
+                    </div>
+                    <p class="sw-about-shelf-scroll" aria-hidden="true">Scroll sideways for all six titles</p>
+                </div>
+            </section>
+        </article>
     </div>
 </div>
+{% include 'partials/built_by.html' %}
 {% endblock %}
