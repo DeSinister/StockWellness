@@ -9,10 +9,7 @@
         <p class="sw-about-rail-title">StockWellness</p>
         <nav class="sw-about-toc" aria-label="Page sections">
             <a href="#about-purpose">Overview</a>
-            <a href="#about-what">What it does</a>
-            <a href="#about-report-map">Report map</a>
-            <a href="#about-why">Design choices</a>
-            <a href="#about-architecture">Pipeline</a>
+            <a href="#about-run">How a run works</a>
             <a href="#about-creator">Creator</a>
             <a href="#about-stack">Stack</a>
             <a href="#about-books">Book corpus</a>
@@ -26,137 +23,100 @@
     <div class="sw-about-column">
     <article class="sw-about-doc">
         <header class="sw-about-mast" id="about-purpose">
-            <h1 class="sw-about-title">Portfolio demo: explainable equity briefs</h1>
+            <h1 class="sw-about-title">StockWellness</h1>
             <p class="sw-about-lead">
-                StockWellness is a reference implementation for multi-source research UI: live market and news APIs, semantic
-                search over six investing books, and Claude synthesis in one scrollable memo. Each report band names its source;
-                nothing is presented as a black-box score.
+                A Flask demo with one agent harness per ticker: pull Yahoo market data, fetch Finnhub and Tavily news, run book
+                search on a theme string, then parse a single JSON memo that fills the report on <a href="/">Home</a>. Section labels
+                show which payload field each band reads—no chat UI.
             </p>
             <p class="sw-about-lead sw-about-lead--note">
-                Educational research only—not financial advice, not a brokerage, not production investment software.
+                Educational only. Not financial advice or a brokerage.
             </p>
             <p class="sw-about-cta">
-                <a href="{{ url_for('index', ticker='MSFT') }}">Evaluate on Home: run MSFT →</a>
+                <a href="{{ url_for('index', ticker='MSFT') }}">Run MSFT on Home →</a>
             </p>
         </header>
 
-        <section class="sw-about-block" id="about-what">
-            <h2 class="sw-about-h2">What it does</h2>
+        <section class="sw-about-block" id="about-run">
+            <h2 class="sw-about-h2">How a run works</h2>
             <p class="sw-about-muted">
-                Enter a US ticker on <a href="/">Home</a>. The server assembles a single brief: fundamentals and chart, issuer and macro
-                news, book excerpts matched to current themes, and a BUY/HOLD/SELL thesis with citations. First live run may take up
-                to about 90 seconds when the book-search Lambda is cold.
+                Matches <code>app.py</code> and <code>LambdaAPILLMClient.get_stock_analysis</code>. Yahoo and the chart are loaded
+                in Flask first; news, book search, and memo JSON run inside the harness. First run can take up to ~90s when Lambda is cold.
             </p>
-        </section>
 
-        <section class="sw-about-block" id="about-report-map">
-            <h2 class="sw-about-h2">Report map</h2>
-            <p class="sw-about-muted">
-                Roman numerals match the live report on Home. Use this table to trace any band back to data vs. model synthesis—no need to
-                run a ticker first to understand the layout.
-            </p>
+            <ol class="sw-about-steps sw-about-steps--run">
+                <li>
+                    <strong>Yahoo + chart</strong>
+                    <span><code>StockAPI</code> → <code>company_data</code>, <code>price_data</code>; server builds Plotly <code>chart_data</code>.</span>
+                </li>
+                <li>
+                    <strong>News bundle</strong>
+                    <span><code>NewsAPI.fetch_news_bundle</code>: Finnhub company headlines and Tavily macro (NewsData only if Tavily fails), in parallel.</span>
+                </li>
+                <li>
+                    <strong>Theme string</strong>
+                    <span><code>NewsSummarizer</code> turns headlines + macro brief into a short query for book search (LLM call with keyword fallback).</span>
+                </li>
+                <li>
+                    <strong>Book search</strong>
+                    <span>Lambda API returns ranked excerpts → <code>rag_context.sources</code> (shown in §V; top hits also go into the memo prompt).</span>
+                </li>
+                <li>
+                    <strong>Memo JSON</strong>
+                    <span>Second LLM call returns <code>recommendation</code>, <code>rationale</code>, <code>key_factors</code>, <code>risks</code> plus the same news blobs for §III–IV.</span>
+                </li>
+            </ol>
+
+            <h3 class="sw-about-h3 sw-about-h3--spaced">Report bands (what the browser renders)</h3>
+            <p class="sw-about-muted">Roman numerals are layout only. Scroll order on Home is I → VI; fields come from the JSON above.</p>
             <table class="sw-about-table sw-about-table--map">
                 <thead>
                     <tr>
                         <th scope="col">§</th>
-                        <th scope="col">Report band</th>
-                        <th scope="col">What feeds it</th>
+                        <th scope="col">Band</th>
+                        <th scope="col">Rendered from</th>
                     </tr>
                 </thead>
                 <tbody>
                     <tr>
                         <th scope="row">I</th>
                         <td>Recommendation &amp; thesis</td>
-                        <td>Claude synthesis (inputs: fundamentals, news themes, book excerpts; Street targets from Yahoo shown separately)</td>
+                        <td><code>analysis.recommendation</code>, <code>rationale</code>. Street mean/range from <code>company_data</code> (Yahoo), not the memo JSON.</td>
                     </tr>
                     <tr>
                         <th scope="row">II</th>
                         <td>Fundamentals &amp; market data</td>
-                        <td>Yahoo Finance (<code>yfinance</code>): metrics, six-month price history, Street target range</td>
+                        <td>Metric grid + chart: <code>company_data</code>, <code>chart_data</code>. Drivers / risks lists: <code>analysis.key_factors</code>, <code>analysis.risks</code>.</td>
                     </tr>
                     <tr>
                         <th scope="row">III</th>
                         <td>Issuer headlines</td>
-                        <td>Finnhub company news</td>
+                        <td><code>analysis.rag_context.company_news</code> (Finnhub)</td>
                     </tr>
                     <tr>
                         <th scope="row">IV</th>
                         <td>Macro &amp; sector tape</td>
-                        <td>Tavily macro brief and articles (NewsData fallback if Tavily fails)</td>
+                        <td><code>rag_context.macro_brief</code> and <code>global_news</code> (Tavily)</td>
                     </tr>
                     <tr>
                         <th scope="row">V</th>
                         <td>Investing books</td>
-                        <td>AWS Lambda semantic search over the six-book corpus</td>
+                        <td><code>rag_context.sources</code> (Lambda excerpts)</td>
                     </tr>
                     <tr>
                         <th scope="row">VI</th>
                         <td>Source list</td>
-                        <td>Structured references for fetched items; generation noted where applicable</td>
+                        <td>APA-style list of <strong>news URLs</strong> from company + macro articles only (<code>displayReferences</code> in <code>script.js</code>).</td>
                     </tr>
                 </tbody>
             </table>
-        </section>
 
-        <section class="sw-about-block" id="about-why">
-            <h2 class="sw-about-h2">Design choices</h2>
-            <p class="sw-about-muted">Most &quot;AI stock&quot; demos collapse into a single score or chat transcript. This app is structured like a research memo so reviewers can audit the pipeline.</p>
-            <ul class="sw-about-diff">
-                <li>
-                    <strong>Labeled provenance</strong>
-                    <span>Every report band cites its upstream (Yahoo, Finnhub, Tavily, book search, Claude) so live data is distinguishable from generated prose.</span>
-                </li>
-                <li>
-                    <strong>Fused context before synthesis</strong>
-                    <span>News themes steer book retrieval; excerpts and fundamentals land in one synthesis pass instead of a post-hoc summary.</span>
-                </li>
-                <li>
-                    <strong>Visible latency</strong>
-                    <span>The loading UI names pipeline stages; cold Lambda retrieval can dominate wall-clock time on first run.</span>
-                </li>
-            </ul>
-        </section>
-
-        <section class="sw-about-block" id="about-architecture">
-            <h2 class="sw-about-h2">Pipeline</h2>
-            <p class="sw-about-muted">
-                End-to-end flow for one ticker request. Step order matches the <a href="#about-report-map">report map</a>; validate with a live
-                run on <a href="{{ url_for('index', ticker='MSFT') }}">Home (e.g. MSFT)</a>.
-            </p>
             <figure class="sw-about-figure">
                 <img src="{{ url_for('static', filename='images/stock_wellness_architecture.png') }}"
-                     alt="StockWellness architecture: browser to Flask, parallel Yahoo and news APIs, Lambda book search, Claude synthesis"
+                     alt="High-level architecture diagram for StockWellness"
                      width="960" height="540" loading="lazy" decoding="async">
-                <figcaption>Request path from ticker input through parallel fetch, theme extraction, book retrieval, and memo synthesis.</figcaption>
+                <figcaption>Diagram is overview-level; step order and field names above match the shipped code.</figcaption>
             </figure>
-
-            <ul class="sw-about-timeline">
-                <li class="sw-about-timeline-item">
-                    <p class="sw-about-timeline-kicker">1 · Validate &amp; fetch</p>
-                    <p class="sw-about-timeline-text">
-                        Server checks the symbol, then loads Yahoo fundamentals and price history (§II) alongside Finnhub issuer news (§III)
-                        and Tavily macro context (§IV) in parallel.
-                    </p>
-                </li>
-                <li class="sw-about-timeline-item">
-                    <p class="sw-about-timeline-kicker">2 · Themes</p>
-                    <p class="sw-about-timeline-text">
-                        Recent headlines and macro text are distilled into investment themes that query the book index—not fixed keywords.
-                    </p>
-                </li>
-                <li class="sw-about-timeline-item">
-                    <p class="sw-about-timeline-kicker">3 · Book retrieval</p>
-                    <p class="sw-about-timeline-text">
-                        Lambda returns ranked passages from the six-book corpus (§V). Cold AWS containers often account for most of a 30–90s first run.
-                    </p>
-                </li>
-                <li class="sw-about-timeline-item">
-                    <p class="sw-about-timeline-kicker">4 · Synthesis</p>
-                    <p class="sw-about-timeline-text">
-                        Claude produces §I (verdict and thesis) and §VI references, with factors and risks grounded in the fetched bundle.
-                    </p>
-                </li>
-            </ul>
         </section>
 
     </article>
@@ -193,8 +153,9 @@
                     <tr><th scope="row">Analyze API</th><td><code>POST /analyze</code> (ticker form on Home; JSON brief + chart payload)</td></tr>
                     <tr><th scope="row">Market</th><td>Yahoo Finance (<code>yfinance</code>)</td></tr>
                     <tr><th scope="row">News</th><td>Finnhub, Tavily (+ configured fallbacks)</td></tr>
+                    <tr><th scope="row">Agent harness</th><td><code>utils/llm_client_lambda_api.py</code> — news bundle, theme LLM, Lambda book search, memo JSON</td></tr>
+                    <tr><th scope="row">LLM provider</th><td>Anthropic Messages API (<code>utils/claude_model.py</code>, model via <code>ANTHROPIC_MODEL</code>)</td></tr>
                     <tr><th scope="row">Retrieval</th><td>AWS Lambda + API Gateway, embeddings on S3 corpus</td></tr>
-                    <tr><th scope="row">Synthesis</th><td>Anthropic Claude</td></tr>
                     <tr><th scope="row">Ops</th><td>Render, cache, <code>/health</code>, demo fixtures</td></tr>
                 </tbody>
             </table>
