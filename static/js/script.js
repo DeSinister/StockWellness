@@ -353,7 +353,7 @@ function displayResults(data) {
         
         // Display each component
         try { displayStoryHeader(data); } catch (e) { console.error('Error in displayStoryHeader:', e); }
-        try { displayRecommendation(data.analysis); } catch (e) { console.error('Error in displayRecommendation:', e); }
+        try { displayRecommendation(data); } catch (e) { console.error('Error in displayRecommendation:', e); }
         try { displayDetailedAnalysis(data); } catch (e) { console.error('Error in displayDetailedAnalysis:', e); }
         try { 
             console.log('Chart data being passed:', data.chart_data); 
@@ -385,8 +385,32 @@ function displayStoryHeader(data) {
     if (tsEl) tsEl.textContent = formatTimestamp(data.generated_at);
 }
 
+
+
+function formatStreetPrice(value) {
+    if (value === null || value === undefined || value === '' || value === 'N/A') return null;
+    const num = typeof value === 'number' ? value : parseFloat(String(value).replace(/[$,]/g, ''));
+    if (Number.isNaN(num)) return null;
+    return `$${num.toFixed(2)}`;
+}
+
+function formatStreetTargetMean(companyData) {
+    if (!companyData) return 'N/A';
+    return formatStreetPrice(companyData.target_mean_price) || 'N/A';
+}
+
+function formatStreetTargetRange(companyData) {
+    if (!companyData) return '';
+    const low = formatStreetPrice(companyData.target_low_price);
+    const high = formatStreetPrice(companyData.target_high_price);
+    if (low && high) return `${low} – ${high}`;
+    return '';
+}
+
 // Display Recommendation
-function displayRecommendation(analysis) {
+function displayRecommendation(payload) {
+    const analysis = payload && payload.analysis ? payload.analysis : payload;
+    const companyData = payload && payload.company_data ? payload.company_data : null;
     console.log('Displaying recommendation:', analysis);
     
     try {
@@ -415,7 +439,17 @@ function displayRecommendation(analysis) {
         // Populate elements
         recommendationText.textContent = analysis.recommendation || 'N/A';
         recommendationRationale.textContent = analysis.rationale || 'No rationale available';
-        priceTarget.textContent = analysis.price_target || 'N/A';
+        priceTarget.textContent = formatStreetTargetMean(companyData);
+        const priceTargetRange = document.getElementById('priceTargetRange');
+        const rangeLabel = document.querySelector('.sw-target-range-label');
+        const rangeText = formatStreetTargetRange(companyData);
+        if (priceTargetRange) {
+            priceTargetRange.textContent = rangeText;
+            priceTargetRange.hidden = !rangeText;
+        }
+        if (rangeLabel) {
+            rangeLabel.hidden = !rangeText;
+        }
         
         const rec = (analysis.recommendation || 'HOLD').toUpperCase();
         recommendationBadge.setAttribute('data-recommendation', rec);

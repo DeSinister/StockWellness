@@ -16,6 +16,7 @@ from utils.request_stats import get_request_stats, increment_analyze_fulfilled
 
 # Import LLMClient - use Lambda API for RAG
 from utils.llm_client_lambda_api import LambdaAPILLMClient as LLMClient
+from utils.claude_model import AnalysisUnavailableError
 
 # Load environment variables
 load_dotenv()
@@ -126,20 +127,9 @@ def analyze_stock():
         try:
             llm_client = LLMClient()
             analysis = llm_client.get_stock_analysis(company_data, price_data, [])
-        except Exception as e:
-            logger.error(f"LLM analysis failed: {str(e)}")
-            analysis = {
-                'recommendation': 'HOLD',
-                'confidence_score': 0,
-                'rationale': f'LLM analysis unavailable: {str(e)}',
-                'key_factors': [],
-                'risks': [],
-                'price_target': 'N/A',
-                'rag_context': {
-                    'sources': [],
-                    'reasoning': 'Technical error occurred during analysis.'
-                }
-            }
+        except AnalysisUnavailableError as e:
+            logger.error("LLM analysis unavailable: %s", e)
+            return jsonify({'error': str(e)}), 503
         
         # Prepare result
         result = {

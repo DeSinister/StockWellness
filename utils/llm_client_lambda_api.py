@@ -8,6 +8,7 @@ from typing import Dict, Any
 from .news_api import NewsAPI
 from .news_summarizer import NewsSummarizer
 from .price_context import summarize_price_context
+from .claude_model import AnalysisUnavailableError, claude_messages_create, extract_message_text
 
 logging.basicConfig(level=logging.INFO)
 logger = logging.getLogger(__name__)
@@ -70,24 +71,12 @@ class LambdaAPILLMClient:
 
     def get_stock_analysis(self, company_data, price_data, news_articles):
         """Get comprehensive stock analysis using Lambda-powered RAG"""
-        try:
-            if not self.client:
-                return {
-                    'recommendation': 'HOLD',
-                    'confidence_score': 0,
-                    'rationale': 'LLM client not available - Anthropic API key may be missing or invalid.',
-                    'key_factors': [],
-                    'risks': ['LLM analysis unavailable'],
-                    'price_target': 'N/A',
-                    'rag_context': {
-                        'sources': [],
-                        'reasoning': 'LLM client not initialized.',
-                        'global_news': [],
-                        'company_news': [],
-                    },
-                    'rag_api_failed': True,
-                }
+        if not self.client:
+            raise AnalysisUnavailableError(
+                "Analysis is temporarily unavailable. Check that ANTHROPIC_API_KEY is configured."
+            )
 
+        try:
             global_news = []
             company_news = []
             macro_brief = ""
@@ -168,7 +157,7 @@ class LambdaAPILLMClient:
                 - Include a confidence score (0-100).
                 - Weigh fundamentals, price action, Street targets, news, and investment principles.
                 - List key success factors and risks.
-                - Provide a 12-month price target or "N/A" if uncertain.
+                - Do not invent a price target; Street targets are shown separately from Yahoo Finance.
                 - Return strictly in JSON format as below:
 
                 {{
@@ -176,22 +165,17 @@ class LambdaAPILLMClient:
                     "confidence_score": <number between 0-100>,
                     "rationale": "<detailed explanation>",
                     "key_factors": ["<factor 1>", "<factor 2>"],
-                    "risks": ["<risk 1>", "<risk 2>"],
-                    "price_target": "<12-month target or N/A>"
+                    "risks": ["<risk 1>", "<risk 2>"]
                 }}
             """
-            message = self.client.messages.create(
-                model="claude-sonnet-4-5-20250929",
-                max_tokens=2000,
-                messages=[{"role": "user", "content": prompt}]
+            message = claude_messages_create(
+                self.client,
+                max_tokens=4096,
+                messages=[{"role": "user", "content": prompt}],
+                effort="medium",
             )
 
-            response_text = ""
-            for content_block in message.content:
-                if hasattr(content_block, 'text'):
-                    response_text += content_block.text
-                elif hasattr(content_block, 'content'):
-                    response_text += str(content_block.content)
+            response_text = extract_message_text(message)
 
             try:
                 json_start = response_text.find('{')
@@ -205,14 +189,9 @@ class LambdaAPILLMClient:
 
             except (json.JSONDecodeError, ValueError) as e:
                 logger.error(f"Failed to parse JSON: {e}")
-                analysis = {
-                    'recommendation': 'HOLD',
-                    'confidence_score': 50,
-                    'rationale': f'Analysis completed but parsing failed: {response_text[:300]}...',
-                    'key_factors': ['LLM analysis available'],
-                    'risks': ['JSON parsing error'],
-                    'price_target': 'N/A'
-                }
+                raise AnalysisUnavailableError(
+                    "Could not read the recommendation from the model. Please try again."
+                ) from e
 
             formatted_sources = []
             for r in rag_results[:3]:
@@ -235,20 +214,10 @@ class LambdaAPILLMClient:
             analysis['rag_api_failed'] = rag_api_failed
             return analysis
 
+        except AnalysisUnavailableError:
+            raise
         except Exception as e:
             logger.error(f"Error in stock analysis: {e}")
-            return {
-                'recommendation': 'HOLD',
-                'confidence_score': 0,
-                'rationale': f'Analysis failed: {str(e)}',
-                'key_factors': [],
-                'risks': ['Technical error'],
-                'price_target': 'N/A',
-                'rag_context': {
-                    'sources': [],
-                    'reasoning': 'Error occurred.',
-                    'global_news': [],
-                    'company_news': [],
-                },
-                'rag_api_failed': True,
-            }
+            raise AnalysisUnavailableError(
+                "Analysis could not be completed. Please try again in a moment."
+            ) from e

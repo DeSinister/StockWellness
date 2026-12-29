@@ -30,7 +30,7 @@ Avoid Inter, purple gradients, and generic “AI SaaS” hero patterns.
 ### Home — landing desk (`sw-desk`)
 
 - Full-viewport **desk**: ruled canvas, gradient accent bar, white **sheet** (form + headline).
-- **Command row**: ink bar with `$` + ticker + Run analysis.
+- **Command row**: ink bar with ticker label + input + Run analysis.
 - **Aside**: navy checklist with **bullets only** (no Roman numerals — those exist only in the report).
 - **Ticker chips**: pill buttons (max 6 on home).
 - **Demo** (local only): banner + fixtures for MSFT/AAPL UI work.

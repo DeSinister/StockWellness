@@ -1,8 +1,9 @@
 import anthropic
 import os
-import json
 import logging
 from typing import List, Dict, Any
+
+from .claude_model import claude_messages_create, extract_message_text
 
 logging.basicConfig(level=logging.INFO)
 logger = logging.getLogger(__name__)
@@ -78,19 +79,18 @@ Provide a concise analysis in 2-3 sentences about:
 Return ONLY key investment themes as a short summary suitable for semantic book search.
 """
             
-            response = self.client.messages.create(
-                model="claude-sonnet-4-5-20250929",
-                max_tokens=200,
+            response = claude_messages_create(
+                self.client,
+                max_tokens=512,
                 system="You are a financial analyst who identifies general investment themes from current events.",
-                messages=[{"role": "user", "content": prompt}]
+                messages=[{"role": "user", "content": prompt}],
+                effort="low",
             )
-            
-            # Handle response content
-            if hasattr(response.content[0], 'text'):
-                summary = response.content[0].text.strip()
-            else:
-                summary = str(response.content[0]).strip()
-            
+
+            summary = extract_message_text(response).strip()
+            if not summary:
+                return self._get_fallback_summary(articles_for_fallback)
+
             logger.info(f"Generated market impact summary: {summary[:100]}...")
             return summary
             
@@ -101,14 +101,12 @@ Return ONLY key investment themes as a short summary suitable for semantic book 
     def _get_fallback_summary(self, news_articles: List[Dict[str, Any]]) -> str:
         """Provide fallback summary when LLM is not available"""
         
-        # Simple keyword-based analysis
         keywords = []
         for article in news_articles:
             title_lower = article.get('title', '').lower()
             desc_lower = article.get('description', '').lower()
             text = f"{title_lower} {desc_lower}"
             
-            # Check for various themes
             if any(word in text for word in ['tension', 'war', 'conflict', 'dispute']):
                 keywords.extend(['geopolitical risk', 'defensive investing', 'volatility management'])
             
@@ -121,13 +119,11 @@ Return ONLY key investment themes as a short summary suitable for semantic book 
             if any(word in text for word in ['economic', 'growth', 'recession']):
                 keywords.extend(['economic cycles', 'market timing', 'recession preparation'])
         
-        # Default themes if no specific keywords found
         if not keywords:
             keywords = ['market uncertainty', 'risk management', 'diversification strategies']
         
-        # Remove duplicates and create summary
         unique_keywords = list(set(keywords))
         summary = f"Current global events suggest focus on {' '.join(unique_keywords[:6])} when evaluating investment strategies."
         
         logger.info(f"Generated fallback summary with themes: {unique_keywords[:3]}")
-        return summary 
+        return summary

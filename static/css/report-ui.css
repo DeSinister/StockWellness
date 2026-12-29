@@ -211,6 +211,10 @@ h1, h2, h3, .sw-brief-headline { font-family: var(--sw-serif); font-weight: 600;
     font-weight: 600;
     color: #94a3b8;
     font-variant-numeric: tabular-nums;
+    font-size: 0.6875rem;
+    font-weight: 600;
+    letter-spacing: 0.06em;
+    text-transform: uppercase;
     user-select: none;
 }
 
@@ -660,6 +664,13 @@ h1, h2, h3, .sw-brief-headline { font-family: var(--sw-serif); font-weight: 600;
     font-size: 1.0625rem;
     line-height: 1.7;
     margin: 0 0 1.25rem;
+}
+
+
+
+.sw-target-range-label[hidden],
+.sw-target-value[hidden] {
+    display: none;
 }
 
 .sw-target-dl {

@@ -8,23 +8,22 @@
     <section class="sw-desk" id="masthead">
         <div class="sw-desk-grid">
             <div class="sw-desk-primary sw-desk-sheet">
-                <h1 class="sw-desk-title">Multi-source brief on <span class="sw-desk-em">any ticker</span></h1>
+                <h1 class="sw-desk-title">One ticker, <span class="sw-desk-em">one sourced brief</span></h1>
                 <p class="sw-desk-lead">
-                    Enter a ticker and get one scrollable brief: recommendation, fundamentals, news, and book-backed context.
-                    Unlike a black-box chatbot, every section is labeled with the live source behind it (for learning, not trading advice).
+                    Price, news, and investing-book context in one scrollable brief, with a BUY/HOLD/SELL view you can check against the data behind each section. For learning, not trading advice.
                 </p>
                 <p class="sw-desk-sources" aria-label="Pipeline sources">
                     <span>Yahoo Finance</span>
                     <span>Finnhub</span>
                     <span>Tavily</span>
-                    <span>Book RAG</span>
+                    <span>Book search</span>
                     <span>Claude</span>
                 </p>
 
                 <form id="analysisForm" class="sw-desk-command analysis-form">
                     <label class="visually-hidden" for="tickerInput">Ticker symbol</label>
                     <div class="sw-command-row">
-                        <span class="sw-command-prefix">$</span>
+                        <span class="sw-command-prefix" aria-hidden="true">Ticker</span>
                         <input type="text" id="tickerInput" placeholder="Enter ticker" class="ticker-input" required autocomplete="off" spellcheck="false" inputmode="text">
                         <button type="submit" class="btn btn-analyze">
                             <span class="btn-text">Run analysis</span>
@@ -33,7 +32,7 @@
                     </div>
                 </form>
 
-                <p class="sw-desk-note">Not investment advice. Typical run 30-90 seconds.</p>
+                <p class="sw-desk-note">Not investment advice. First run may take up to about 90 seconds.</p>
                 {% if demo_banner %}
                 <p class="sw-desk-demo" id="demoModeBanner">Demo mode: MSFT and AAPL return instant sample reports. Set <code>USE_DEMO_ANALYSIS=0</code> for live APIs.</p>
                 {% endif %}
@@ -49,13 +48,13 @@
 
             <aside class="sw-desk-aside" aria-label="Report contents overview">
                 <h2 class="sw-aside-title">Contents of the brief</h2>
-                <p class="sw-aside-lede">Numbered divisions I through VI appear in the report after you run.</p>
+                
                 <ul class="sw-aside-list">
                     <li>Explained BUY/HOLD/SELL with rationale</li>
                     <li>Fundamentals, key factors, risks &amp; price chart</li>
                     <li>Company news <span class="sw-aside-source">Finnhub</span></li>
                     <li>Macro context <span class="sw-aside-source">Tavily</span></li>
-                    <li>Book corpus <span class="sw-aside-source">RAG</span></li>
+                    <li>Investing books</li>
                     <li>Cited references for every block</li>
                 </ul>
             </aside>
@@ -72,7 +71,7 @@
                 </div>
                 <ol class="sw-pipeline-steps" id="pipelineStepsList"></ol>
                 <p id="loadingElapsed" class="loading-elapsed" aria-live="polite">0s elapsed</p>
-                <p class="loading-hint">Stages advance on elapsed time while the server runs; the bar reaches 100% when the response returns.</p>
+                <p class="loading-hint">Steps are estimates while the server works; your brief appears when the response returns.</p>
             </div>
         </div>
 
@@ -80,9 +79,9 @@
             <div id="resultsContent" class="sw-brief-body" style="display: none;">
                 <header class="sw-brief-mast">
                     <h1 class="sw-brief-headline">
-                        <span id="reportTicker" class="sw-ticker">—</span>
+                        <span id="reportTicker" class="sw-ticker"></span>
                         <span class="sw-headline-sep">·</span>
-                        <span id="companyName">—</span>
+                        <span id="companyName"></span>
                     </h1>
                     <p class="sw-brief-dek">Fundamentals, news, macro themes, book excerpts, and model synthesis in one scroll.</p>
                     <p class="sw-brief-meta"><span id="analysisTimestamp"></span></p>
@@ -92,12 +91,14 @@
                     <div class="sw-section-label"><span class="sw-section-num">I</span> Recommendation &amp; thesis</div>
                     <div class="sw-verdict-band">
                         <h2 id="verdictHeading" class="sw-verdict-label">Verdict</h2>
-                        <div class="recommendation-badge hold" aria-live="polite"><span id="recommendationText">HOLD</span></div>
+                        <div class="recommendation-badge" aria-live="polite"><span id="recommendationText"></span></div>
                     </div>
                     <div class="sw-prose" id="recommendationRationale"></div>
                     <dl class="sw-target-dl">
-                        <dt>12-month target (model)</dt>
-                        <dd id="priceTarget" class="sw-target-value">—</dd>
+                        <dt>12-month Street target (Yahoo)</dt>
+                        <dd id="priceTarget" class="sw-target-value"></dd>
+                        <dt class="sw-target-range-label">Analyst range (Yahoo)</dt>
+                        <dd id="priceTargetRange" class="sw-target-value"></dd>
                     </dl>
                     <p class="analysis-disclaimer">For education and demonstration only. Not investment advice.</p>
                 </section>
@@ -134,8 +135,8 @@
             </section>
 
             <section class="sw-brief-section sw-report-part literature-insights-section">
-                <div class="sw-section-label"><span class="sw-section-num">V</span> Classic texts (RAG)</div>
-                <p class="sw-section-source">Semantic search · six classics</p>
+                <div class="sw-section-label"><span class="sw-section-num">V</span> Investing books</div>
+                <p class="sw-section-source">Semantic search · six investing books</p>
                 <div id="literatureContainer" class="literature-container"></div>
             </section>
 

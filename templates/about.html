@@ -29,7 +29,7 @@
             <h1 class="sw-about-title">One ticker, one brief you can follow</h1>
             <p class="sw-about-lead">
                 StockWellness turns a symbol into a single scrollable report: price and fundamentals, company and macro news,
-                passages from classic investing books,                 and a clear BUY/HOLD/SELL write-up, with each section tied to the data
+                passages from six investing books,                 and a clear BUY/HOLD/SELL write-up, with each section tied to the data
                 behind it. Built for curious readers and for engineers who care how AI products show their work.
             </p>
             <p class="sw-about-lead sw-about-lead--note">
@@ -58,7 +58,7 @@
                 </li>
                 <li>
                     <strong>Book wisdom</strong>
-                    <span>Relevant quotes from six well-known investing texts, not generic chat memory.</span>
+                    <span>Relevant quotes from six investing books indexed for search, not generic chat memory.</span>
                 </li>
                 <li>
                     <strong>References</strong>
@@ -81,7 +81,7 @@
                 </li>
                 <li>
                     <strong>Honest about speed</strong>
-                    <span>Live calls and cloud retrieval can take 30-90 seconds; the UI walks through stages instead of pretending instant magic.</span>
+                    <span>A first live run may take up to about 90 seconds; a cold book-search service can account for much of that wait. The UI shows steps instead of pretending the brief is instant.</span>
                 </li>
                 <li>
                     <strong>Built for judgment</strong>
@@ -133,7 +133,7 @@
                 <li class="sw-about-timeline-item">
                     <p class="sw-about-timeline-kicker">Lambda RAG</p>
                     <p class="sw-about-timeline-text">
-                        Embeddings over the six-book corpus return ranked excerpts. Cold starts on AWS are often 30-90s (<a href="{{ url_for('index', ticker='MSFT') }}">§V</a>).
+                        Embeddings over the six-book corpus return ranked excerpts. Cold starts on AWS can add much of a 30–90s wait (<a href="{{ url_for('index', ticker='MSFT') }}">§V</a>).
                     </p>
                 </li>
                 <li class="sw-about-timeline-item">
@@ -187,7 +187,7 @@
 
         <section class="sw-about-block sw-about-block--ink" id="about-books">
             <h2 class="sw-about-h2">Book corpus</h2>
-            <p class="sw-about-muted">Six covers indexed for semantic search. Scroll the shelf. Section V shows excerpts in the live report.</p>
+            <p class="sw-about-muted">Six investing books indexed for semantic search. Scroll the shelf. Section V shows excerpts in the live report.</p>
             <div class="sw-about-shelf-wrap">
                 <div class="sw-about-shelf" tabindex="0" aria-label="Scrollable book covers">
                     <figure class="sw-about-shelf-item">
