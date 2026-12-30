@@ -158,6 +158,7 @@ def run_full_analysis(
             'peg_ratio': evidence_pack.get('peg_ratio'),
             'peg_implied_growth_pct': evidence_pack.get('peg_implied_growth_pct'),
             'peg_context': evidence_pack.get('peg_context'),
+            'valuation_basis': (analysis.get('valuation_basis') if isinstance(analysis, dict) else None),
         },
         'generated_at': datetime.now().isoformat(),
     }

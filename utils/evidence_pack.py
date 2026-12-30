@@ -316,6 +316,7 @@ def build_evidence_pack(
             stmt.get("margin_direction"),
         ),
         _catalog_entry("yahoo.trailing_pe", "Trailing P/E", company_data.get("pe_ratio")),
+        _catalog_entry("yahoo.trailing_eps", "Trailing EPS (GAAP TTM)", trailing_eps),
         _catalog_entry(
             "yahoo.forward_pe",
             "Forward P/E on +1y consensus EPS (Yahoo)",

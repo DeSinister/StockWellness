@@ -8,6 +8,7 @@ import anthropic
 import requests
 
 from .citation_check import enforce_citations
+from .grounded_fields import apply_grounded_fields
 from .claude_model import AnalysisUnavailableError, claude_messages_create, extract_message_text
 from .cost_trace import CostTrace, estimate_prompt_tokens
 from .display_format import sanitize_analysis_copy, strip_em_dashes
@@ -17,30 +18,6 @@ from .rag_filters import filter_rag_results, is_junk_book_chunk
 
 logging.basicConfig(level=logging.INFO)
 logger = logging.getLogger(__name__)
-
-_MACRO_ABSENT_RE = re.compile(
-    r"\b(no macro|no macro headlines|no headlines were provided|not provided|"
-    r"macro risk unassessed|leaves macro risk unassessed)\b",
-    re.I,
-)
-
-
-def _fix_macro_view(analysis: Dict[str, Any], news_bundle: Dict[str, Any]) -> Dict[str, Any]:
-    global_news = news_bundle.get("global_news") or []
-    if not global_news:
-        return analysis
-    mv = str(analysis.get("macro_view") or "")
-    if not _MACRO_ABSENT_RE.search(mv):
-        return analysis
-    titles = " · ".join(
-        (str(a.get("title") or "headline").strip()[:100] for a in global_news[:2])
-    )
-    out = dict(analysis)
-    out["macro_view"] = (
-        f"Section IV lists macro headlines ({titles}). "
-        "Use news.macro.* ids in risks for rates or sector tape; do not claim macro was omitted."
-    )
-    return out
 
 
 class LambdaAPILLMClient:
@@ -351,13 +328,11 @@ INSTRUCTIONS:
 - EV/EBITDA or P/B "elevated" language MUST include the numeric multiple and cite yahoo.ev_ebitda or yahoo.price_to_book.
 - Earnings beats/misses ONLY from finnhub.earnings_surprise.* catalog lines (actual vs est).
 - Treat Finnhub "inline" quarters as in-line, not a miss; do not call results "mixed" unless at least one clear beat and one clear miss.
-- Named macro/headline (rates, Fed, sector tape) MUST cite news.macro.*; macro_view must NOT contradict cited macro headlines.
-- If MACRO HEADLINES above are non-empty, include exactly one risk claim citing news.macro.0 (or .1) for rates/sector risk.
+- If MACRO HEADLINES above are non-empty, include exactly one risk claim citing news.macro.0 (or .1).
 - If company headlines mention legal, margins, memory, or costs, one risk claim must cite news.company.*.
 - executive_summary: include a 6–18 month owner horizon; bullets echo cited claims only.
-- change_the_call: two revisit triggers with explicit EPS basis (yahoo.eps_current_year for near year OR yahoo.forward_eps for +1y — never ambiguous).
-- Do not set a forward_eps threshold above eps_current_year unless you label it +1y consensus.
-- If MACRO HEADLINES list is non-empty, macro_view must summarize them; never say macro was not provided.
+- review_triggers: exactly two objects with metric_id (yahoo.eps_current_year | yahoo.forward_eps | yahoo.current_price), operator (lt|lte|gt|gte), value (number), stance (HOLD|SELL|BUY). Server validates against the catalog.
+- change_the_call: leave empty string (filled from review_triggers when valid).
 - key_factors and risks: leave empty arrays (claims are source of truth).
 - Do not invent a price target. Do not repeat P/E in prose.
 - literature_note: empty string when no book excerpts were used.
@@ -369,8 +344,11 @@ Return strictly JSON:
   "executive_summary": ["...", "...", "..."],
   "valuation_view": "...",
   "price_action_view": "...",
-  "macro_view": "...",
-  "change_the_call": "...",
+  "change_the_call": "",
+  "review_triggers": [
+    {{"stance": "HOLD", "metric_id": "yahoo.eps_current_year", "operator": "lt", "value": 19.0}},
+    {{"stance": "HOLD", "metric_id": "yahoo.current_price", "operator": "gt", "value": 560}}
+  ],
   "literature_note": "...",
   "rationale": "",
   "claims": [
@@ -389,8 +367,7 @@ Return strictly JSON:
             max_tokens=3072,
             effort="medium",
         )
-        analysis = sanitize_analysis_copy(analysis)
-        return _fix_macro_view(analysis, news_bundle)
+        return sanitize_analysis_copy(analysis)
 
     def get_stock_analysis(
         self,
@@ -448,6 +425,12 @@ Return strictly JSON:
                 analysis, evidence_pack, research_memo=research_memo
             )
             trace.citation_coverage = coverage
+            analysis = apply_grounded_fields(
+                analysis,
+                news_bundle=news_bundle,
+                evidence_pack=evidence_pack,
+                company_data=company_data,
+            )
 
             formatted_sources = []
             for r in book_rows:
