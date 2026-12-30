@@ -11,15 +11,21 @@ logging.basicConfig(level=logging.INFO)
 logger = logging.getLogger(__name__)
 
 
+def _clean_env(value: str) -> str:
+    """Strip whitespace and optional wrapping quotes from Render/host env values."""
+    val = (value or "").strip()
+    if len(val) >= 2 and val[0] == val[-1] and val[0] in ""'":
+        val = val[1:-1].strip()
+    return val
+
+
 class NewsAPI:
     def __init__(self):
-        self.newsdata_key = (
-            os.getenv("NEW_NEWS_API_KEY")
-            or os.getenv("NEWS_API_KEY")
-            or ""
-        ).strip()
-        self.finnhub_key = os.getenv("FINNHUB_API_KEY", "").strip()
-        self.tavily_key = os.getenv("TAVILY_API_KEY", "").strip()
+        self.newsdata_key = _clean_env(
+            os.getenv("NEW_NEWS_API_KEY") or os.getenv("NEWS_API_KEY") or ""
+        )
+        self.finnhub_key = _clean_env(os.getenv("FINNHUB_API_KEY", ""))
+        self.tavily_key = _clean_env(os.getenv("TAVILY_API_KEY", ""))
         self.newsdata_url = "https://newsdata.io/api/1/news"
 
         if not self.newsdata_key:
@@ -187,15 +193,21 @@ class NewsAPI:
             f"{sector_label} latest news"
         )
         payload = {
-            "api_key": self.tavily_key,
             "query": query,
             "search_depth": "basic",
             "include_answer": True,
             "max_results": max_results,
         }
+        headers = {
+            "Content-Type": "application/json",
+            "Authorization": f"Bearer {self.tavily_key}",
+        }
         try:
             response = requests.post(
-                "https://api.tavily.com/search", json=payload, timeout=15
+                "https://api.tavily.com/search",
+                json=payload,
+                headers=headers,
+                timeout=15,
             )
             if response.status_code != 200:
                 logger.error("Tavily error %s: %s", response.status_code, response.text[:300])

@@ -57,8 +57,15 @@ def _jsonify_fulfilled_analysis(payload):
     return jsonify(payload)
 
 
+def _normalize_env(val: str) -> str:
+    val = (val or '').strip()
+    if len(val) >= 2 and val[0] == val[-1] and val[0] in ""'":
+        val = val[1:-1].strip()
+    return val
+
+
 def _env_key_ok(name: str, *, placeholder: str | None = None) -> bool:
-    val = (os.getenv(name) or '').strip()
+    val = _normalize_env(os.getenv(name) or '')
     if not val:
         return False
     if placeholder and val == placeholder:
