@@ -56,7 +56,7 @@ stock_api = StockAPI()
 news_api = NewsAPI()
 cache = SimpleCache()
 
-CACHE_SCHEMA = 'v7-grounded-3'
+CACHE_SCHEMA = 'v7-grounded-4'
 
 
 def run_full_analysis(

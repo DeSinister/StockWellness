@@ -37,11 +37,13 @@ flowchart TD
   H --> I[Claude: verdict JSON + review_triggers]
   I --> J[enforce_citations]
   J --> K[apply_grounded_fields]
-  K --> L[JSON + UI]
+  K --> M[brief_quality audit]
+  M --> N[publish_gate]
+  N --> L[JSON + UI]
   B -->|hit same day + schema| L
 ```
 
-**Cache key:** `ticker` + **calendar day** + `schema` (`CACHE_SCHEMA`, currently `v7-grounded-2`). Bump the schema when the response shape or grounding rules change so old briefs are not reused.
+**Cache key:** `ticker` + **calendar day** + `schema` (`CACHE_SCHEMA`, currently `v7-grounded-4`). Bump the schema when the response shape or grounding rules change so old briefs are not reused.
 
 | Cache TTL | When |
 |-----------|------|
@@ -62,8 +64,11 @@ flowchart TD
 | **Grounded fields** | Server-built macro line, validated review triggers, `valuation_basis` | **Authoritative for consistency** |
 | **Claude** | Research memo + recommendation + **claims** with `evidence_ids` | **Synthesis only** |
 | **Citation checker** | Drop claims with invalid IDs or numbers that don’t match cited evidence | **Gate before UI** |
+| **Publish gate** | `brief_status` ok / degraded / blocked; HOLD cap when blocked | **Gate before UI** |
 
 We deliberately **do not** let the model invent macro sections or ambiguous EPS triggers when the catalog already defines the basis.
+
+Council synthesis and follow-ups: `scripts/ARCHITECTURE_COUNCIL_SYNTHESIS.md`.
 
 ---
 

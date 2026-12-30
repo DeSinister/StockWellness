@@ -10,6 +10,7 @@ import requests
 from .citation_check import enforce_citations
 from .grounded_fields import apply_grounded_fields
 from .brief_quality import attach_brief_quality
+from .publish_gate import apply_publish_gate
 from .claude_model import AnalysisUnavailableError, claude_messages_create, extract_message_text
 from .cost_trace import CostTrace, estimate_prompt_tokens
 from .display_format import sanitize_analysis_copy, strip_em_dashes
@@ -438,7 +439,13 @@ Return strictly JSON:
                 news_bundle=news_bundle,
                 claims_before=claims_before,
             )
+            analysis, brief_status = apply_publish_gate(
+                analysis,
+                citation_coverage=coverage,
+                claims_before=claims_before,
+            )
             trace.brief_quality_warnings = analysis.get("brief_quality_warnings") or []
+            trace.brief_status = brief_status
 
             formatted_sources = []
             for r in book_rows:

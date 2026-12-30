@@ -482,6 +482,32 @@ function displayRecommendation(payload) {
             rec === 'BUY' ? 'buy' : rec === 'SELL' ? 'sell' : 'hold'
         );
         recommendationBadge.style.background = '';
+
+        const gateBanner = document.getElementById('publishGateBanner');
+        if (gateBanner) {
+            const status = (analysis.brief_status || 'ok').toLowerCase();
+            const custom = analysis.publish_gate_banner;
+            let text = '';
+            if (status === 'blocked') {
+                text =
+                    'Publish check failed: cited thesis claims were removed or missing. '
+                    + 'Rating capped to HOLD for review only.';
+            } else if (custom) {
+                text = custom;
+            } else if (status === 'degraded') {
+                text =
+                    'Brief completeness warning: compare section II cited claims with sections III–IV headlines.';
+            }
+            if (text) {
+                gateBanner.textContent = noEmDash(text);
+                gateBanner.hidden = false;
+                gateBanner.dataset.briefStatus = status;
+            } else {
+                gateBanner.hidden = true;
+                gateBanner.textContent = '';
+                delete gateBanner.dataset.briefStatus;
+            }
+        }
         
         console.log('Recommendation display completed successfully');
         

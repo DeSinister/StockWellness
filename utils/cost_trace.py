@@ -25,6 +25,7 @@ class CostTrace:
         self.evidence_expected = 0
         self.citation_coverage: Optional[float] = None
         self.brief_quality_warnings: List[str] = []
+        self.brief_status: str = "ok"
         self.prompt_tokens_est = 0
 
     def record_claude(self, stage: str, message: Any, *, max_tokens: int = 0) -> None:
@@ -63,6 +64,7 @@ class CostTrace:
             "evidence_expected": self.evidence_expected,
             "citation_coverage": self.citation_coverage,
             "brief_quality_warnings": self.brief_quality_warnings,
+            "brief_status": self.brief_status,
             "prompt_tokens_est": self.prompt_tokens_est,
             "latency_ms": latency_ms,
         }
