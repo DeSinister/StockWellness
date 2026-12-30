@@ -286,6 +286,19 @@ scripts/run_local.sh   # Local runner helper
 
 ---
 
+## Soundness vs groundedness (verifier feedback)
+
+`enforce_citations` proves claims **use valid IDs and plausible numbers**. It does **not** prove the call is complete or that adjusted EPS, FCF, or segment growth were considered.
+
+| Gap | Approach |
+|-----|----------|
+| Prompt leakage in `macro_view` | Server-owned **display** copy (no `news.*` / `Cite` in UI text) — `utils/brief_quality.py` |
+| Macro/company headlines not in risks | `brief_quality_warnings` after citations |
+| Quarterly FCF/capex/Azure | Add catalog fields from quarterly `yfinance` / issuer (see non-goals) |
+| Multi-agent debate on every run | **Offline only** — `scripts/AGENT_COUNCIL.md` |
+
+---
+
 ## Explicit non-goals (and why)
 
 | Non-goal | Reason |

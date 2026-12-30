@@ -1,0 +1,170 @@
+{% extends "base.html" %}
+
+{% block title %}StockWellness | research report{% endblock %}
+{% block body_class %}sw-page-home{% endblock %}
+
+{% block content %}
+<div class="sw-app">
+    <section class="sw-desk" id="masthead">
+        <div class="sw-desk-grid">
+            <div class="sw-desk-primary sw-desk-sheet">
+                <h1 class="sw-desk-title">One ticker, <span class="sw-desk-em">one sourced brief</span></h1>
+                <p class="sw-desk-lead">
+                    Price, news, and book excerpts when search finds a match, in one scrollable brief with an explained BUY/HOLD/SELL view. For learning, not trading advice.
+                </p>
+                <p class="sw-desk-sources" aria-label="Pipeline sources">
+                    <span>Yahoo Finance</span>
+                    <span>Finnhub</span>
+                    <span>Tavily</span>
+                    <span>Book search</span>
+                    <span>Claude</span>
+                </p>
+
+                <form id="analysisForm" class="sw-desk-command analysis-form">
+                    <label class="visually-hidden" for="tickerInput">Ticker symbol</label>
+                    <div class="sw-command-row">
+                        <span class="sw-command-prefix" aria-hidden="true">Ticker</span>
+                        <input type="text" id="tickerInput" placeholder="Enter ticker" class="ticker-input" required autocomplete="off" spellcheck="false" inputmode="text">
+                        <button type="submit" class="btn btn-analyze">
+                            <span class="btn-text">Run analysis</span>
+                            <span class="btn-loading">Running…</span>
+                        </button>
+                    </div>
+                </form>
+
+                <p class="sw-desk-note">Not investment advice. First run may take up to about 90 seconds.</p>
+
+                <div class="sw-chip-row popular-tickers">
+                    {% for ticker, name in popular_tickers[:6] %}
+                    <button type="button" class="ticker-chip" data-ticker="{{ ticker }}" title="{{ name }}">{{ ticker }}</button>
+                    {% endfor %}
+                </div>
+
+                <div id="analysisError" class="sw-error" role="alert" hidden></div>
+            </div>
+
+            <aside class="sw-desk-aside" aria-label="Report contents overview">
+                <h2 class="sw-aside-title">Contents of the brief</h2>
+                
+                <ul class="sw-aside-list">
+                    <li>Explained BUY/HOLD/SELL with rationale</li>
+                    <li>Fundamentals, key factors, risks &amp; price chart</li>
+                    <li>Company news <span class="sw-aside-source">Finnhub</span></li>
+                    <li>Macro context <span class="sw-aside-source">Tavily</span></li>
+                    <li>Investing books when search finds relevant excerpts</li>
+                    <li>News source list (sections III and IV)</li>
+                </ul>
+            </aside>
+        </div>
+    </section>
+
+    <section id="resultsSection" class="sw-report-shell" style="display: none;">
+        <div id="loadingState" class="sw-loading loading-state">
+            <div class="sw-loading-card" aria-busy="true" aria-labelledby="loadingTitle">
+                <h2 id="loadingTitle" class="sw-loading-title">Assembling the brief</h2>
+                <p id="loadingSteps" class="sw-loading-sub">Starting…</p>
+                <div class="sw-progress" role="progressbar" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0" id="pipelineProgressWrap">
+                    <div class="sw-progress-fill" id="pipelineProgressBar"></div>
+                </div>
+                <ol class="sw-pipeline-steps" id="pipelineStepsList"></ol>
+                <p id="loadingElapsed" class="loading-elapsed" aria-live="polite">0s elapsed</p>
+                <p class="loading-hint">Steps are estimates while the server works; your brief appears when the response returns.</p>
+            </div>
+        </div>
+
+        <article id="reportDocument" class="sw-brief" style="display: none;">
+            <div id="resultsContent" class="sw-brief-body" style="display: none;">
+                <header class="sw-brief-mast">
+                    <h1 class="sw-brief-headline">
+                        <span class="sw-brief-headline-main">
+                            <span id="reportTicker" class="sw-ticker"></span>
+                            <span class="sw-headline-sep">·</span>
+                            <span id="companyName"></span>
+                        </span>
+                        <span id="reportPrice" class="sw-headline-price"></span>
+                    </h1>
+                    <p class="sw-brief-meta"><span id="analysisTimestamp"></span></p>
+                </header>
+
+                <section class="sw-brief-section sw-snapshot-first" aria-labelledby="snapshotHeading">
+                    <h2 id="snapshotHeading" class="sw-inline-section-title">Valuation snapshot</h2>
+                    <p class="sw-section-source">Yahoo Finance</p>
+                    <div class="sw-metrics" id="fundamentalsGrid"></div>
+                </section>
+
+                <section class="sw-brief-section sw-verdict">
+                    <div class="sw-section-label"><span class="sw-section-num">I</span> Recommendation &amp; thesis</div>
+                    <div class="sw-verdict-hero">
+                        <div class="recommendation-badge" aria-live="polite"><span id="recommendationText"></span></div>
+                    </div>
+                    <div id="verdictBlocks" class="sw-verdict-blocks"></div>
+                    <p class="sw-prose sw-prose--legacy" id="recommendationRationale" hidden></p>
+                    <p class="sw-section-source sw-verdict-cite">Thesis bullets below list sources used for each claim · macro must match section IV</p>
+                    <dl class="sw-target-dl">
+                        <dt>Wall Street consensus (Yahoo)</dt>
+                        <dd id="streetRecommendation" class="sw-target-value"></dd>
+                        <dt>12-month Street target (Yahoo)</dt>
+                        <dd id="priceTarget" class="sw-target-value"></dd>
+                        <dt class="sw-target-range-label">Analyst range (Yahoo)</dt>
+                        <dd id="priceTargetRange" class="sw-target-value"></dd>
+                    </dl>
+                    <p class="analysis-disclaimer">For education only. Not investment advice.</p>
+                </section>
+
+                <section class="sw-brief-section sw-analysis-grid">
+                    <div class="sw-section-label"><span class="sw-section-num">II</span> Fundamentals &amp; market data</div>
+                    <div class="sw-two-col">
+                        <div class="sw-col-block">
+                            <h3 class="sw-h3">Bull case</h3>
+                            <ul id="keyFactorsList" class="sw-list"></ul>
+                        </div>
+                        <div class="sw-col-block">
+                            <h3 class="sw-h3">Bear case</h3>
+                            <ul id="riskFactorsList" class="sw-list sw-list--risks"></ul>
+                        </div>
+                    </div>
+
+                    <h3 class="sw-h3 sw-h3--spaced">Trend &amp; fundamentals (computed)</h3>
+                    <div class="sw-metrics" id="evidenceGrid"></div>
+
+                    <h3 class="sw-h3 sw-h3--spaced">Price history (6M)</h3>
+                    <div class="sw-chart-frame" id="priceChart"></div>
+                </section>
+            </div>
+
+            <section class="sw-brief-section sw-report-part company-context-section global-context-section">
+                <div class="sw-section-label"><span class="sw-section-num">III</span> Issuer headlines</div>
+                <p class="sw-section-source">Finnhub · this ticker</p>
+                <div id="companyNewsContainer" class="sw-news-list news-container"></div>
+            </section>
+
+            <section class="sw-brief-section sw-report-part global-context-section">
+                <div class="sw-section-label"><span class="sw-section-num">IV</span> Macro &amp; sector tape</div>
+                <p class="sw-section-source" id="macroSourceLabel">Macro context</p>
+                <div id="globalNewsContainer" class="sw-news-list news-container"></div>
+            </section>
+
+            <section class="sw-brief-section sw-report-part literature-insights-section">
+                <div class="sw-section-label"><span class="sw-section-num">V</span> Investing books</div>
+                <p class="sw-section-source">Semantic search · six investing books</p>
+                <div id="literatureContainer" class="literature-container"></div>
+            </section>
+
+            <section class="sw-brief-section sw-brief-references sw-report-part sources-references-section">
+                <div class="sw-section-label"><span class="sw-section-num">VI</span> News source list</div>
+                <p class="sw-section-source">Headlines from sections III and IV · verdict is synthesis, not inline-cited</p>
+                <div id="referencesContainer" class="references-container"></div>
+            </section>
+        </article>
+    </section>
+</div>
+{% include 'partials/built_by.html' %}
+{% endblock %}
+
+{% block scripts %}
+<script>
+window.SW_CONFIG = {
+  previewTicker: {{ preview_ticker|tojson }}
+};
+</script>
+{% endblock %}

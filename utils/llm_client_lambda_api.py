@@ -9,6 +9,7 @@ import requests
 
 from .citation_check import enforce_citations
 from .grounded_fields import apply_grounded_fields
+from .brief_quality import attach_brief_quality
 from .claude_model import AnalysisUnavailableError, claude_messages_create, extract_message_text
 from .cost_trace import CostTrace, estimate_prompt_tokens
 from .display_format import sanitize_analysis_copy, strip_em_dashes
@@ -421,6 +422,7 @@ Return strictly JSON:
 
             trace.evidence_present = evidence_pack.get("evidence_present", 0)
             trace.evidence_expected = evidence_pack.get("evidence_expected", 0)
+            claims_before = len(analysis.get("claims") or [])
             analysis, coverage = enforce_citations(
                 analysis, evidence_pack, research_memo=research_memo
             )
@@ -431,6 +433,12 @@ Return strictly JSON:
                 evidence_pack=evidence_pack,
                 company_data=company_data,
             )
+            analysis = attach_brief_quality(
+                analysis,
+                news_bundle=news_bundle,
+                claims_before=claims_before,
+            )
+            trace.brief_quality_warnings = analysis.get("brief_quality_warnings") or []
 
             formatted_sources = []
             for r in book_rows:

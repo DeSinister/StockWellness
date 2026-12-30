@@ -4,6 +4,8 @@ from __future__ import annotations
 
 from typing import Any, Dict, List, Optional, Tuple
 
+from .evidence_labels import evidence_chip_label
+
 _TRIGGER_METRICS = frozenset(
     {
         "yahoo.eps_current_year",
@@ -21,7 +23,7 @@ _OP_LABEL = {
 
 
 def macro_view_from_bundle(news_bundle: Dict[str, Any]) -> str:
-    """Deterministic macro section: always consistent with section IV headline list."""
+    """Investor-visible macro summary — no evidence IDs or prompt instructions."""
     global_news = list(news_bundle.get("global_news") or [])
     src = (
         news_bundle.get("global_source")
@@ -39,14 +41,14 @@ def macro_view_from_bundle(news_bundle: Dict[str, Any]) -> str:
             "The recommendation rests on issuer fundamentals and valuation only."
         )
     titles: List[str] = []
-    for i, art in enumerate(global_news[:3]):
+    for art in global_news[:3]:
         title = (art.get("title") or "").strip()
         if title:
-            titles.append(f"news.macro.{i}: {title[:120]}")
-    headline_blob = " · ".join(titles) if titles else "see section IV"
+            titles.append(title[:140])
+    headline_blob = " · ".join(titles) if titles else "see section IV for articles"
     return (
-        f"Macro headlines on file ({src}): {headline_blob}. "
-        "Cite news.macro.* in a risk claim when rates or sector conditions matter."
+        f"Macro tape ({src}): {headline_blob}. "
+        "Full articles are in section IV; material rate or sector themes should appear in the bear case with source chips."
     )
 
 
@@ -119,9 +121,10 @@ def validate_review_triggers(
         }
         kept.append(row_out)
         op_word = _OP_LABEL[op]
+        label = evidence_chip_label(metric_id)
         lines.append(
-            f"Revisit toward {stance} if {metric_id} is {op_word} {threshold:g} "
-            f"(catalog basis now {basis})."
+            f"Revisit toward {stance} if {label} is {op_word} {threshold:g} "
+            f"(about {basis} at generation time)."
         )
 
     if not lines:
