@@ -453,8 +453,16 @@ function displayRecommendation(payload) {
         }
         
         // Populate elements
-        recommendationText.textContent = analysis.recommendation || 'N/A';
-        priceTarget.textContent = formatStreetTargetMean(companyData);
+        const withheld = analysis.verdict_withheld === true;
+        const displayRec = withheld
+            ? (analysis.rating_display || 'No rating')
+            : (analysis.recommendation || 'N/A');
+        recommendationText.textContent = displayRec;
+        priceTarget.textContent = withheld ? '' : formatStreetTargetMean(companyData);
+        if (withheld) {
+            const priceTargetRange = document.getElementById('priceTargetRange');
+            if (priceTargetRange) priceTargetRange.textContent = '';
+        }
         renderVerdictBlocks(analysis);
         const streetRec = document.getElementById('streetRecommendation');
         if (streetRec) {
@@ -475,12 +483,18 @@ function displayRecommendation(payload) {
             rangeLabel.hidden = !rangeText;
         }
         
-        const rec = (analysis.recommendation || 'HOLD').toUpperCase();
+        const rec = withheld
+            ? 'NONE'
+            : (analysis.recommendation || 'HOLD').toUpperCase();
         recommendationBadge.setAttribute('data-recommendation', rec);
-        recommendationBadge.classList.remove('buy', 'hold', 'sell');
-        recommendationBadge.classList.add(
-            rec === 'BUY' ? 'buy' : rec === 'SELL' ? 'sell' : 'hold'
-        );
+        recommendationBadge.classList.remove('buy', 'hold', 'sell', 'none');
+        if (withheld) {
+            recommendationBadge.classList.add('none');
+        } else {
+            recommendationBadge.classList.add(
+                rec === 'BUY' ? 'buy' : rec === 'SELL' ? 'sell' : 'hold'
+            );
+        }
         recommendationBadge.style.background = '';
 
         const gateBanner = document.getElementById('publishGateBanner');
@@ -488,10 +502,10 @@ function displayRecommendation(payload) {
             const status = (analysis.brief_status || 'ok').toLowerCase();
             const custom = analysis.publish_gate_banner;
             let text = '';
-            if (status === 'blocked') {
+            if (status === 'blocked' || analysis.verdict_withheld) {
                 text =
-                    'Publish check failed: cited thesis claims were removed or missing. '
-                    + 'Rating capped to HOLD for review only.';
+                    analysis.publish_gate_banner
+                    || 'Publish check failed. No rating or target-based thesis is shown.';
             } else if (custom) {
                 text = custom;
             } else if (status === 'degraded') {

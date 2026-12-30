@@ -26,6 +26,13 @@ def test_detects_leak():
     assert bad
 
 
+def test_audit_flags_block_prefix():
+    from utils.brief_quality import audit_user_facing_analysis
+
+    warnings = audit_user_facing_analysis({"macro_view": "Cite news.macro.0"})
+    assert any(w.startswith("block:leaked_internal_text") for w in warnings)
+
+
 if __name__ == "__main__":
     test_macro_display_clean()
     test_detects_leak()

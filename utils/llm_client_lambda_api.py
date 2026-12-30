@@ -437,6 +437,7 @@ Return strictly JSON:
             analysis = attach_brief_quality(
                 analysis,
                 news_bundle=news_bundle,
+                evidence_pack=evidence_pack,
                 claims_before=claims_before,
             )
             analysis, brief_status = apply_publish_gate(

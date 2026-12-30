@@ -8,6 +8,7 @@ from typing import Any, Dict, List, Optional
 from .evidence_labels import humanize_trend_field
 from .finnhub_extras import fetch_finnhub_extras
 from .stock_api import StockAPI
+from .quarterly_facts import fetch_quarterly_facts
 from .trend_analysis import compute_trend_block, format_trend_for_prompt
 
 _FIN_GUIDANCE = ("guidance", "outlook", "forecast", "earnings", "quarter", "eps")
@@ -241,6 +242,7 @@ def build_evidence_pack(
         sector_label=sector,
     )
     stmt = _statement_trends(ticker)
+    quarterly = fetch_quarterly_facts(ticker)
     finnhub = fetch_finnhub_extras(ticker)
 
     peers = finnhub.get("peers") or []
@@ -314,6 +316,33 @@ def build_evidence_pack(
             "yahoo.margin_direction",
             "Operating margin trend (annual FY filings, not latest quarter)",
             stmt.get("margin_direction"),
+        ),
+        _catalog_entry(
+            "yahoo.q.period_end",
+            "Latest reported quarter (yfinance)",
+            quarterly.get("period_end"),
+        ),
+        _catalog_entry(
+            "yahoo.q.revenue_yoy_pct",
+            "Revenue YoY % (latest quarter vs prior quarter)",
+            quarterly.get("revenue_yoy_pct"),
+        ),
+        _catalog_entry(
+            "yahoo.q.op_margin_pct",
+            "Operating margin % (latest quarter)",
+            quarterly.get("op_margin_pct"),
+        ),
+        _catalog_entry("yahoo.q.fcf", "Free cash flow (latest quarter)", quarterly.get("fcf")),
+        _catalog_entry("yahoo.q.capex", "Capex (latest quarter)", quarterly.get("capex")),
+        _catalog_entry(
+            "yahoo.q.investment_gains",
+            "Investment gains/losses (latest quarter income stmt)",
+            quarterly.get("investment_gains"),
+        ),
+        _catalog_entry(
+            "yahoo.q.net_income",
+            "Net income (latest quarter)",
+            quarterly.get("net_income"),
         ),
         _catalog_entry("yahoo.trailing_pe", "Trailing P/E", company_data.get("pe_ratio")),
         _catalog_entry("yahoo.trailing_eps", "Trailing EPS (GAAP TTM)", trailing_eps),

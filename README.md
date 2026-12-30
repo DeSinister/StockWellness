@@ -43,7 +43,7 @@ flowchart TD
   B -->|hit same day + schema| L
 ```
 
-**Cache key:** `ticker` + **calendar day** + `schema` (`CACHE_SCHEMA`, currently `v7-grounded-4`). Bump the schema when the response shape or grounding rules change so old briefs are not reused.
+**Cache key:** `ticker` + **calendar day** + `schema` (`CACHE_SCHEMA`, currently `v7-grounded-5`). Bump the schema when the response shape or grounding rules change so old briefs are not reused.
 
 | Cache TTL | When |
 |-----------|------|
@@ -64,7 +64,8 @@ flowchart TD
 | **Grounded fields** | Server-built macro line, validated review triggers, `valuation_basis` | **Authoritative for consistency** |
 | **Claude** | Research memo + recommendation + **claims** with `evidence_ids` | **Synthesis only** |
 | **Citation checker** | Drop claims with invalid IDs or numbers that don’t match cited evidence | **Gate before UI** |
-| **Publish gate** | `brief_status` ok / degraded / blocked; HOLD cap when blocked | **Gate before UI** |
+| **Publish gate** | Named `block:*` rules; blocked → **No rating** (not HOLD), thesis/targets stripped from API | **Gate before UI** |
+| **Quarterly catalog** | `yahoo.q.*` FCF, capex, margin, investment gains, quarter revenue YoY | **Authoritative when present** |
 
 We deliberately **do not** let the model invent macro sections or ambiguous EPS triggers when the catalog already defines the basis.
 
@@ -301,6 +302,16 @@ scripts/run_local.sh   # Local runner helper
 | Macro/company headlines not in risks | `brief_quality_warnings` after citations |
 | Quarterly FCF/capex/Azure | Add catalog fields from quarterly `yfinance` / issuer (see non-goals) |
 | Multi-agent debate on every run | **Offline only** — `scripts/AGENT_COUNCIL.md` |
+
+**Publish `block:*` rules** (see `utils/brief_quality.py`, `scripts/test_publish_gate_fixtures.py`):
+
+- `block:leaked_internal_text` — `news.*`, `yahoo.*`, “Cite” in user-visible fields  
+- `block:eps_trailing_forward_gap_unexplained` — trailing EPS >12% above forward or current-year consensus  
+- `block:material_company_news_not_in_risks` — cyber/legal/capital headline, no `news.company.*` risk claim  
+- `block:stale_growth_annual_without_quarterly_basis` — claim cites annual YoY while `yahoo.q.*` exists  
+- `block:no_cited_claims` — citation gate removed everything  
+
+Blocked briefs: `recommendation: null`, `verdict_withheld: true`, targets omitted from payload (not HOLD).
 
 ---
 

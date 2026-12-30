@@ -1,10 +1,73 @@
-"""Certify briefs before UI: groundedness is not the same as publishable."""
+"""Certify briefs before UI. Block = no rating; do not substitute HOLD (also advice)."""
 
 from __future__ import annotations
 
 from typing import Any, Dict, List, Optional, Tuple
 
-from .brief_quality import audit_user_facing_analysis
+# Named rules (documented in README / council synthesis)
+BLOCK_PREFIX = "block:"
+DEGRADED_PREFIX = "degraded:"
+
+
+def _partition_warnings(warnings: List[str]) -> Tuple[List[str], List[str]]:
+    blocks: List[str] = []
+    degraded: List[str] = []
+    for w in warnings:
+        if w.startswith(BLOCK_PREFIX):
+            blocks.append(w)
+        elif w.startswith("degraded:") or w.startswith("macro_headlines") or w.startswith("company_headlines"):
+            degraded.append(w)
+        elif "internal tokens" in w:
+            blocks.append(f"block:leaked_internal_text:{w}")
+        else:
+            degraded.append(w)
+    return blocks, degraded
+
+
+def strip_unpublished_verdict(analysis: Dict[str, Any]) -> Dict[str, Any]:
+    """Remove rating, thesis, and target-derived narrative from a blocked brief."""
+    out = dict(analysis)
+    out["recommendation"] = None
+    out["rating_display"] = "No rating"
+    out["verdict_withheld"] = True
+    out["claims"] = []
+    out["executive_summary"] = [
+        "No rating: this brief did not pass publish checks. "
+        "Fundamentals and news sections may still be useful for research."
+    ]
+    out["key_factors"] = []
+    out["risks"] = []
+    for field in (
+        "valuation_view",
+        "price_action_view",
+        "change_the_call",
+        "macro_view",
+        "review_triggers",
+        "publish_gate_banner",
+    ):
+        out[field] = ""
+    out["suppress_valuation_multiples"] = True
+    return out
+
+
+def sanitize_payload_for_gate(result: Dict[str, Any]) -> Dict[str, Any]:
+    """Strip target-upside fields from API payload when verdict withheld."""
+    if not (result.get("analysis") or {}).get("verdict_withheld"):
+        return result
+    out = dict(result)
+    snap = dict(out.get("evidence_snapshot") or {})
+    snap["target_upside_pct"] = None
+    out["evidence_snapshot"] = snap
+    cd = dict(out.get("company_data") or {})
+    for key in (
+        "target_mean_price",
+        "target_high_price",
+        "target_low_price",
+        "target_mean_price_display",
+    ):
+        cd.pop(key, None)
+    out["company_data"] = cd
+    return out
 
 
 def apply_publish_gate(
@@ -14,80 +77,52 @@ def apply_publish_gate(
     claims_before: int = 0,
 ) -> Tuple[Dict[str, Any], str]:
     """
-    Set brief_status: ok | degraded | blocked and optional recommendation cap.
+    Set brief_status: ok | degraded | blocked.
 
-    Returns (analysis, brief_status).
+    Block reasons are prefixed with block: in brief_quality_warnings.
     """
     out = dict(analysis)
-    reasons: List[str] = []
-    claims = out.get("claims") or []
     warnings = list(out.get("brief_quality_warnings") or [])
+    claims = out.get("claims") or []
 
-    # Server-owned fields must stay investor-clean
-    for msg in audit_user_facing_analysis(out):
-        warnings.append(msg)
-
-    status = "ok"
+    block_rules, degrade_rules = _partition_warnings(warnings)
 
     if claims_before > 0 and not claims:
-        status = "blocked"
-        reasons.append("citation_gate_removed_all_claims")
+        block_rules.append("block:no_cited_claims_after_gate")
     elif not claims:
-        status = "blocked"
-        reasons.append("no_cited_claims")
+        block_rules.append("block:no_cited_claims")
 
     if citation_coverage is not None and citation_coverage < 0.35:
-        reasons.append(f"low_citation_coverage:{citation_coverage}")
-        if status == "ok":
-            status = "degraded"
+        degrade_rules.append(f"degraded:low_citation_coverage:{citation_coverage}")
 
-    headline_gap = [
-        w
-        for w in warnings
-        if w.startswith("macro_headlines_present:")
-        or w.startswith("company_headlines_present:")
-    ]
-    dropped = [w for w in warnings if w.startswith("citation_gate_dropped:")]
-    leak = [w for w in warnings if "internal tokens" in w]
-
-    if leak:
+    status = "ok"
+    if block_rules:
         status = "blocked"
-        reasons.extend(leak)
+    elif degrade_rules:
+        status = "degraded"
 
-    if dropped:
-        reasons.extend(dropped)
-        if status == "ok":
-            status = "degraded"
-
-    if headline_gap:
-        reasons.extend(headline_gap)
-        if status == "ok":
-            status = "degraded"
-
-    for w in warnings:
-        if w not in reasons:
-            reasons.append(w)
-
+    reasons = (block_rules + degrade_rules)[:16]
     out["brief_quality_warnings"] = warnings
     out["brief_status"] = status
-    out["publish_gate_reasons"] = reasons[:12]
+    out["publish_block_rules"] = block_rules
+    out["publish_degrade_rules"] = degrade_rules
+    out["publish_gate_reasons"] = reasons
 
     if status == "blocked":
-        out["recommendation"] = "HOLD"
-        note = (
-            "This brief did not pass publish checks (missing or removed cited claims). "
-            "Treat as HOLD for review only, not a grounded call."
+        out = strip_unpublished_verdict(out)
+        out["publish_gate_banner"] = (
+            "Publish check failed "
+            f"({', '.join(r.replace('block:', '') for r in block_rules[:3])}). "
+            "No rating or price-target thesis is shown."
         )
-        summary = out.get("executive_summary")
-        if isinstance(summary, list):
-            out["executive_summary"] = [note] + [s for s in summary if s][:2]
-        else:
-            out["executive_summary"] = [note]
-
     elif status == "degraded":
         out["publish_gate_banner"] = (
-            "Brief completeness warning: some headline themes or claims may be missing from the "
-            "cited thesis. Read sections II and IV alongside the rating."
+            "Brief completeness warning: some tape or valuation multiples may be incomplete. "
+            "Read sections II and IV alongside the rating."
         )
+        if out.get("suppress_valuation_multiples"):
+            pass
+        elif any("pe_peg_unreliable" in r for r in degrade_rules):
+            out["suppress_valuation_multiples"] = True
 
     return out, status

@@ -17,6 +17,7 @@ from utils.ticker import is_valid_ticker_symbol, normalize_ticker
 from utils.json_safe import sanitize_for_json
 from utils.evidence_pack import build_evidence_pack
 from utils.cost_trace import CostTrace, record_aggregate_cost
+from utils.publish_gate import sanitize_payload_for_gate
 
 logging.basicConfig(level=logging.INFO)
 logger = logging.getLogger(__name__)
@@ -56,7 +57,7 @@ stock_api = StockAPI()
 news_api = NewsAPI()
 cache = SimpleCache()
 
-CACHE_SCHEMA = 'v7-grounded-4'
+CACHE_SCHEMA = 'v7-grounded-5'
 
 
 def run_full_analysis(
@@ -96,7 +97,7 @@ def run_full_analysis(
                 cached_result["analysis"] = dict(cached_result["analysis"])
                 cached_result["analysis"]["cost_trace"] = ct
             record_aggregate_cost(ct)
-            return cached_result
+            return sanitize_payload_for_gate(cached_result)
 
     logger.info('Fetching stock data for %s', ticker)
     company_data = stock_api.get_company_info(ticker)
@@ -168,7 +169,7 @@ def run_full_analysis(
         cache.set(cache_key, result, expiry_hours=cache_hours)
 
     logger.info('Successfully completed analysis for %s', ticker)
-    return result
+    return sanitize_payload_for_gate(result)
 
 
 def _jsonify_fulfilled_analysis(payload, *, count_request: bool = True):
