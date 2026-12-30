@@ -18,6 +18,30 @@ from .rag_filters import filter_rag_results, is_junk_book_chunk
 logging.basicConfig(level=logging.INFO)
 logger = logging.getLogger(__name__)
 
+_MACRO_ABSENT_RE = re.compile(
+    r"\b(no macro|no macro headlines|no headlines were provided|not provided|"
+    r"macro risk unassessed|leaves macro risk unassessed)\b",
+    re.I,
+)
+
+
+def _fix_macro_view(analysis: Dict[str, Any], news_bundle: Dict[str, Any]) -> Dict[str, Any]:
+    global_news = news_bundle.get("global_news") or []
+    if not global_news:
+        return analysis
+    mv = str(analysis.get("macro_view") or "")
+    if not _MACRO_ABSENT_RE.search(mv):
+        return analysis
+    titles = " · ".join(
+        (str(a.get("title") or "headline").strip()[:100] for a in global_news[:2])
+    )
+    out = dict(analysis)
+    out["macro_view"] = (
+        f"Section IV lists macro headlines ({titles}). "
+        "Use news.macro.* ids in risks for rates or sector tape; do not claim macro was omitted."
+    )
+    return out
+
 
 class LambdaAPILLMClient:
     def __init__(self):
@@ -286,6 +310,17 @@ Rules:
         for hit in issuer_hits:
             web_lines += f"- [{hit.get('evidence_id')}] {hit.get('title')}: {hit.get('description')}\n"
 
+        global_news = news_bundle.get("global_news") or []
+        macro_headline_block = "MACRO HEADLINES (section IV):\n"
+        if global_news:
+            for i, art in enumerate(global_news[:3]):
+                macro_headline_block += (
+                    f"- [news.macro.{i}] {art.get('title', '')}: "
+                    f"{(art.get('description') or '')[:160]}\n"
+                )
+        else:
+            macro_headline_block += "(none in this run)\n"
+
         prompt = f"""
 You are a professional stock analyst. Using ONLY the research memo, evidence, books, and headlines below,
 provide BUY, HOLD, or SELL in JSON.
@@ -301,6 +336,8 @@ BOOK EXCERPTS (principles only, not price forecasts):
 ISSUER WEB HITS:
 {web_lines or "(none)"}
 
+{macro_headline_block}
+
 EVIDENCE REMINDER (cite ids in claims):
 {evidence_pack.get("prompt_text", "")[:2200]}
 
@@ -308,7 +345,8 @@ INSTRUCTIONS:
 - Recommendation must follow the memo and cited evidence, not book excerpts alone.
 - claims: REQUIRED at least 5 items (2 driver, 3 risk), each with non-empty evidence_ids from the catalog.
 - Share price and upside MUST cite yahoo.current_price and/or yahoo.target_upside_pct when mentioned.
-- Forward P/E or multiple commentary MUST cite yahoo.forward_pe and yahoo.forward_pe_context.
+- Forward P/E: cite yahoo.forward_pe, yahoo.forward_eps (+1y), yahoo.eps_current_year, yahoo.pe_current_year, yahoo.forward_pe_context.
+- GAAP statement EPS YoY (yahoo.eps_yoy) may exceed adjusted EPS; note GAAP basis when citing it.
 - PEG commentary MUST cite yahoo.peg and yahoo.peg_context (growth basis).
 - EV/EBITDA or P/B "elevated" language MUST include the numeric multiple and cite yahoo.ev_ebitda or yahoo.price_to_book.
 - Earnings beats/misses ONLY from finnhub.earnings_surprise.* catalog lines (actual vs est).
@@ -317,7 +355,9 @@ INSTRUCTIONS:
 - If MACRO HEADLINES above are non-empty, include exactly one risk claim citing news.macro.0 (or .1) for rates/sector risk.
 - If company headlines mention legal, margins, memory, or costs, one risk claim must cite news.company.*.
 - executive_summary: include a 6–18 month owner horizon; bullets echo cited claims only.
-- change_the_call: two numeric revisit triggers (e.g. price zone vs forward EPS, or estimate revision) using cited ids.
+- change_the_call: two revisit triggers with explicit EPS basis (yahoo.eps_current_year for near year OR yahoo.forward_eps for +1y — never ambiguous).
+- Do not set a forward_eps threshold above eps_current_year unless you label it +1y consensus.
+- If MACRO HEADLINES list is non-empty, macro_view must summarize them; never say macro was not provided.
 - key_factors and risks: leave empty arrays (claims are source of truth).
 - Do not invent a price target. Do not repeat P/E in prose.
 - literature_note: empty string when no book excerpts were used.
@@ -349,7 +389,8 @@ Return strictly JSON:
             max_tokens=3072,
             effort="medium",
         )
-        return sanitize_analysis_copy(analysis)
+        analysis = sanitize_analysis_copy(analysis)
+        return _fix_macro_view(analysis, news_bundle)
 
     def get_stock_analysis(
         self,

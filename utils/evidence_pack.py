@@ -131,23 +131,51 @@ def _peg_context(
     return stmt
 
 
+def _yahoo_consensus_eps(ticker: str, raw_info: Dict[str, Any]) -> Dict[str, Optional[float]]:
+    out: Dict[str, Optional[float]] = {
+        "current_year": _safe_float(raw_info.get("epsCurrentYear")),
+        "forward_year": _safe_float(raw_info.get("forwardEps")),
+        "pe_current_year": _safe_float(raw_info.get("priceEpsCurrentYear")),
+    }
+    try:
+        import yfinance as yf
+
+        est = yf.Ticker(ticker).earnings_estimate
+        if est is not None and not getattr(est, "empty", True):
+            if out["current_year"] is None and "0y" in est.index:
+                out["current_year"] = _safe_float(est.loc["0y", "avg"])
+            if out["forward_year"] is None and "+1y" in est.index:
+                out["forward_year"] = _safe_float(est.loc["+1y", "avg"])
+    except Exception:
+        pass
+    return out
+
+
 def _forward_pe_context(
-    forward_pe: Any, forward_eps: Optional[float], trailing_eps: Optional[float]
+    forward_pe: Any,
+    forward_eps: Optional[float],
+    trailing_eps: Optional[float],
+    *,
+    eps_current_year: Optional[float] = None,
+    pe_current_year: Optional[float] = None,
 ) -> Optional[str]:
     pe_f = _safe_float(forward_pe)
     if pe_f is None:
         return None
     parts = [
-        f"Yahoo forward P/E {pe_f} uses consensus forward EPS",
+        f"Yahoo forward P/E {pe_f} uses Yahoo +1y consensus EPS",
     ]
     if forward_eps is not None:
         parts.append(f"~{forward_eps}")
+    if eps_current_year is not None:
+        parts.append(f"Current fiscal-year consensus EPS ~{eps_current_year}")
+    if pe_current_year is not None:
+        parts.append(f"(price ÷ current-year EPS ≈ {pe_current_year}×).")
     parts.append(
-        "(Yahoo's forward fiscal year — often not the next earnings report). "
-        "Do not compare to a different fiscal-year EPS without citing that source."
+        "Forward EPS is not the same as current-year EPS; state which basis triggers use."
     )
     if trailing_eps is not None:
-        parts.append(f"Trailing EPS ~{trailing_eps}.")
+        parts.append(f"Trailing EPS ~{trailing_eps} (GAAP TTM).")
     return " ".join(parts)
 
 
@@ -162,7 +190,8 @@ def _earnings_catalog_line(row: Dict[str, Any]) -> str:
         label = "in-line vs consensus"
     pct_s = f", {pct}% vs est" if pct is not None else ""
     return (
-        f"{period}: {label} — actual {actual} vs est {estimate}{pct_s}"
+        f"{period}: {label} — actual {actual} vs est {estimate}{pct_s} "
+        f"(Finnhub consensus; other aggregators may differ)"
     ).strip()
 
 
@@ -241,10 +270,17 @@ def build_evidence_pack(
     peg_ctx = _peg_context(
         peg_raw, company_data.get("pe_ratio"), stmt.get("eps_yoy_pct")
     )
-    forward_eps = _safe_float(raw_info.get("forwardEps"))
+    eps_lane = _yahoo_consensus_eps(ticker, raw_info)
+    forward_eps = eps_lane.get("forward_year")
+    eps_current_year = eps_lane.get("current_year")
+    pe_current_year = eps_lane.get("pe_current_year")
     trailing_eps = _safe_float(raw_info.get("trailingEps"))
     forward_pe_ctx = _forward_pe_context(
-        company_data.get("forward_pe"), forward_eps, trailing_eps
+        company_data.get("forward_pe"),
+        forward_eps,
+        trailing_eps,
+        eps_current_year=eps_current_year,
+        pe_current_year=pe_current_year,
     )
     macro_source = news_bundle.get("global_source") or news_bundle.get("global_news_source") or "none"
 
@@ -259,15 +295,37 @@ def build_evidence_pack(
         _catalog_entry(
             "yahoo.revenue_cagr_3y", "Revenue 3y CAGR %", stmt.get("revenue_cagr_3y_pct")
         ),
-        _catalog_entry("yahoo.eps_yoy", "EPS YoY %", stmt.get("eps_yoy_pct")),
+        _catalog_entry(
+            "yahoo.eps_yoy",
+            "GAAP diluted EPS YoY % (annual filings)",
+            stmt.get("eps_yoy_pct"),
+        ),
+        _catalog_entry(
+            "yahoo.eps_current_year",
+            "Current fiscal-year consensus EPS (Yahoo 0y)",
+            eps_current_year,
+        ),
+        _catalog_entry(
+            "yahoo.pe_current_year",
+            "P/E on current-year consensus EPS (Yahoo)",
+            pe_current_year,
+        ),
         _catalog_entry(
             "yahoo.margin_direction",
             "Operating margin trend (annual FY filings, not latest quarter)",
             stmt.get("margin_direction"),
         ),
         _catalog_entry("yahoo.trailing_pe", "Trailing P/E", company_data.get("pe_ratio")),
-        _catalog_entry("yahoo.forward_pe", "Forward P/E (Yahoo)", company_data.get("forward_pe")),
-        _catalog_entry("yahoo.forward_eps", "Forward EPS consensus (Yahoo)", forward_eps),
+        _catalog_entry(
+            "yahoo.forward_pe",
+            "Forward P/E on +1y consensus EPS (Yahoo)",
+            company_data.get("forward_pe"),
+        ),
+        _catalog_entry(
+            "yahoo.forward_eps",
+            "+1y consensus EPS (Yahoo; not current fiscal year)",
+            forward_eps,
+        ),
         _catalog_entry(
             "yahoo.forward_pe_context", "Forward P/E basis", forward_pe_ctx
         ),
@@ -417,7 +475,9 @@ def format_evidence_prompt(
         f"EVIDENCE CATALOG for {company_data.get('name')} ({company_data.get('symbol')})",
         "Use only these facts; cite evidence_ids in claims.",
         "Price and upside must use yahoo.current_price / yahoo.target_mean / yahoo.target_upside_pct.",
-        "Forward P/E: cite yahoo.forward_pe and yahoo.forward_pe_context; earnings beats/misses only from finnhub.earnings_surprise.*.",
+        "Forward P/E: cite yahoo.forward_pe, yahoo.forward_eps (+1y), yahoo.eps_current_year, yahoo.forward_pe_context.",
+        "Statement EPS YoY is GAAP filings; may differ from adjusted EPS in earnings calls.",
+        "Earnings beats/misses only from finnhub.earnings_surprise.*.",
         "Margin trend is from annual filings; quarter-level margin pressure must come from news.company.* if mentioned.",
         "Macro claims must cite news.macro.* ids when naming a forecast or headline; align macro_view with those headlines.",
         "",
