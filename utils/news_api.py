@@ -14,7 +14,7 @@ logger = logging.getLogger(__name__)
 def _clean_env(value: str) -> str:
     """Strip whitespace and optional wrapping quotes from Render/host env values."""
     val = (value or "").strip()
-    if len(val) >= 2 and val[0] == val[-1] and val[0] in ""'":
+    if len(val) >= 2 and val[0] == val[-1] and val[0] in ('"', "'"):
         val = val[1:-1].strip()
     return val
 

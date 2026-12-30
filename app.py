@@ -59,7 +59,7 @@ def _jsonify_fulfilled_analysis(payload):
 
 def _normalize_env(val: str) -> str:
     val = (val or '').strip()
-    if len(val) >= 2 and val[0] == val[-1] and val[0] in ""'":
+    if len(val) >= 2 and val[0] == val[-1] and val[0] in ('"', "'"):
         val = val[1:-1].strip()
     return val
 
