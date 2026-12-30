@@ -11,6 +11,8 @@ _EVIDENCE_CHIP: Dict[str, str] = {
     "yahoo.margin_direction": "Yahoo · operating margin trend",
     "yahoo.trailing_pe": "Yahoo · trailing P/E",
     "yahoo.forward_pe": "Yahoo · forward P/E",
+    "yahoo.forward_eps": "Yahoo · forward EPS",
+    "yahoo.forward_pe_context": "Forward P/E basis",
     "yahoo.price_to_book": "Yahoo · price/book",
     "yahoo.dividend_yield": "Yahoo · dividend yield",
     "yahoo.street_rec": "Yahoo · Street consensus",

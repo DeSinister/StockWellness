@@ -582,13 +582,15 @@ function renderVerdictBlocks(analysis) {
         root.appendChild(section);
     });
 
-    if (analysis.literature_note && String(analysis.literature_note).trim()) {
+    const booksMatched = analysis.literature_matched === true;
+    const litNote = analysis.literature_note && String(analysis.literature_note).trim();
+    if (booksMatched && litNote) {
         const section = document.createElement('div');
         section.className = 'sw-verdict-block';
         const h = document.createElement('h3');
         h.textContent = 'Books';
         const p = document.createElement('p');
-        p.textContent = noEmDash(String(analysis.literature_note).trim());
+        p.textContent = noEmDash(litNote);
         section.append(h, p);
         root.appendChild(section);
     }

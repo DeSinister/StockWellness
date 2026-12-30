@@ -131,6 +131,39 @@ def _peg_context(
     return stmt
 
 
+def _forward_pe_context(
+    forward_pe: Any, forward_eps: Optional[float], trailing_eps: Optional[float]
+) -> Optional[str]:
+    pe_f = _safe_float(forward_pe)
+    if pe_f is None:
+        return None
+    parts = [
+        f"Yahoo forward P/E {pe_f} uses consensus forward EPS",
+    ]
+    if forward_eps is not None:
+        parts.append(f"~{forward_eps}")
+    parts.append(
+        "(Yahoo's forward fiscal year — often not the next earnings report). "
+        "Do not compare to a different fiscal-year EPS without citing that source."
+    )
+    if trailing_eps is not None:
+        parts.append(f"Trailing EPS ~{trailing_eps}.")
+    return " ".join(parts)
+
+
+def _earnings_catalog_line(row: Dict[str, Any]) -> str:
+    period = row.get("period") or "?"
+    actual = row.get("actual")
+    estimate = row.get("estimate")
+    beat = row.get("beat_miss")
+    pct = row.get("surprise_percent")
+    label = beat or "vs consensus"
+    pct_s = f", {pct}% vs est" if pct is not None else ""
+    return (
+        f"{period}: {label} — actual {actual} vs est {estimate}{pct_s}"
+    ).strip()
+
+
 def build_evidence_pack(
     *,
     company_data: Dict[str, Any],
@@ -200,6 +233,12 @@ def build_evidence_pack(
     peg_ctx = _peg_context(
         raw_info.get("pegRatio"), company_data.get("pe_ratio"), stmt.get("eps_yoy_pct")
     )
+    forward_eps = _safe_float(raw_info.get("forwardEps"))
+    trailing_eps = _safe_float(raw_info.get("trailingEps"))
+    forward_pe_ctx = _forward_pe_context(
+        company_data.get("forward_pe"), forward_eps, trailing_eps
+    )
+    macro_source = news_bundle.get("global_source") or news_bundle.get("global_news_source") or "none"
 
     catalog: List[Dict[str, Any]] = [
         _catalog_entry("yahoo.current_price", "Share price (Yahoo / last close)", spot),
@@ -214,10 +253,16 @@ def build_evidence_pack(
         ),
         _catalog_entry("yahoo.eps_yoy", "EPS YoY %", stmt.get("eps_yoy_pct")),
         _catalog_entry(
-            "yahoo.margin_direction", "Operating margin trend", stmt.get("margin_direction")
+            "yahoo.margin_direction",
+            "Operating margin trend (annual FY filings, not latest quarter)",
+            stmt.get("margin_direction"),
         ),
         _catalog_entry("yahoo.trailing_pe", "Trailing P/E", company_data.get("pe_ratio")),
-        _catalog_entry("yahoo.forward_pe", "Forward P/E", company_data.get("forward_pe")),
+        _catalog_entry("yahoo.forward_pe", "Forward P/E (Yahoo)", company_data.get("forward_pe")),
+        _catalog_entry("yahoo.forward_eps", "Forward EPS consensus (Yahoo)", forward_eps),
+        _catalog_entry(
+            "yahoo.forward_pe_context", "Forward P/E basis", forward_pe_ctx
+        ),
         _catalog_entry("yahoo.price_to_book", "P/B", company_data.get("price_to_book")),
         _catalog_entry(
             "yahoo.dividend_yield", "Dividend yield", company_data.get("dividend_yield")
@@ -245,7 +290,16 @@ def build_evidence_pack(
         ),
         _catalog_entry("guidance.street", "Guidance proxy", "available" if guidance_available else "unavailable", guidance_available),
         _catalog_entry("capital.buyback", "Buyback signal", "available" if buyback_available else "unavailable", buyback_available),
+        _catalog_entry("macro.feed", "Macro headline feed", macro_source),
     ]
+    if macro_source in ("stub", "cache", "prior_report", "none"):
+        catalog.append(
+            _catalog_entry(
+                "macro.not_live",
+                "Macro refresh status",
+                "Headlines may be cached or offline; do not state live Treasury yields or Fed odds unless in a cited headline id.",
+            )
+        )
 
     news_index: Dict[str, Dict] = {}
     for i, art in enumerate(company_news[:5]):
@@ -291,8 +345,8 @@ def build_evidence_pack(
         catalog.append(
             _catalog_entry(
                 eid,
-                "Earnings surprise",
-                f"period {row.get('period')} surprise {row.get('surprise_percent')}%",
+                "Earnings vs consensus (Finnhub)",
+                _earnings_catalog_line(row),
             )
         )
 
@@ -333,7 +387,7 @@ def build_evidence_pack(
         "evidence_expected": expected,
         "prompt_text": prompt_text,
         "macro_brief_raw": macro_brief_raw,
-        "global_news_source": news_bundle.get("global_source", "none"),
+        "global_news_source": macro_source,
         "spot_price": spot,
         "target_upside_pct": upside_pct,
         "peg_context": peg_ctx,
@@ -353,7 +407,9 @@ def format_evidence_prompt(
         f"EVIDENCE CATALOG for {company_data.get('name')} ({company_data.get('symbol')})",
         "Use only these facts; cite evidence_ids in claims.",
         "Price and upside must use yahoo.current_price / yahoo.target_mean / yahoo.target_upside_pct.",
-        "Macro claims must cite news.macro.* ids when naming a forecast or headline.",
+        "Forward P/E: cite yahoo.forward_pe and yahoo.forward_pe_context; earnings beats/misses only from finnhub.earnings_surprise.*.",
+        "Margin trend is from annual filings; quarter-level margin pressure must come from news.company.* if mentioned.",
+        "Macro claims must cite news.macro.* ids when naming a forecast or headline; align macro_view with those headlines.",
         "",
     ]
     for row in catalog:
@@ -373,8 +429,7 @@ def format_evidence_prompt(
         lines.append("RECENT EARNINGS VS ESTIMATE:")
         for i, row in enumerate(finnhub["earnings_surprises"][:3]):
             lines.append(
-                f"- [finnhub.earnings_surprise.{i}] {row.get('period')}: "
-                f"actual {row.get('actual')} vs est {row.get('estimate')}"
+                f"- [finnhub.earnings_surprise.{i}] {_earnings_catalog_line(row)}"
             )
     lines.append("")
     lines.append("TREND (historical, not a forecast):")

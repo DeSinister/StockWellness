@@ -145,6 +145,11 @@ _OFF_TOPIC_RE = re.compile(
     re.I,
 )
 
+_IRA_POLICY_RE = re.compile(
+    r"\binflation reduction act\b|\bIRA\s+(bill|law|subsid|credit|tax)\b",
+    re.I,
+)
+
 _SECTOR_EXTRAS: Dict[str, tuple[str, ...]] = {
     "communication services": ("advertising", "streaming", "search", "social media", "cloud"),
     "technology": ("software", "semiconductor", "cloud", "artificial intelligence", "chip"),
@@ -218,6 +223,8 @@ def macro_relevance_score(article: Dict[str, Any], sector: str = "N/A") -> int:
         ]
     )
     if not text.strip():
+        return -10
+    if _IRA_POLICY_RE.search(text) and not _US_MACRO_RE.search(text):
         return -10
     if _OFF_TOPIC_RE.search(text) and not _US_MACRO_RE.search(text):
         return -10

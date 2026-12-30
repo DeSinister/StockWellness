@@ -132,12 +132,7 @@ def enforce_citations(
     books = evidence_pack.get("book_sources") or []
     book_queries = (evidence_pack.get("book_queries_attempted") or 0) > 0
     if not books:
-        note = analysis.get("literature_note") or ""
-        if not note or ("book" in note.lower() and "no " not in note.lower()):
-            analysis["literature_note"] = (
-                "No relevant investing-book excerpts matched this run; "
-                "the call rests on live data and headlines only."
-            )
+        analysis["literature_note"] = ""
 
     if filtered:
         drivers = [c["text"] for c in filtered if c.get("role") == "driver"]

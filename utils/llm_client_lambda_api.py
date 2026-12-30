@@ -186,10 +186,12 @@ MACRO DIGEST (may be partial):
 Return strictly JSON:
 {{
   "observations": [
-    {{"id": "obs.valuation", "text": "...", "evidence_ids": ["yahoo.forward_pe", "..."]}},
-    {{"id": "obs.quality", "text": "...", "evidence_ids": []}},
+    {{"id": "obs.valuation", "text": "...", "evidence_ids": ["yahoo.forward_pe", "yahoo.forward_pe_context"]}},
+    {{"id": "obs.growth", "text": "forward vs trailing EPS growth context", "evidence_ids": ["yahoo.forward_eps", "yahoo.eps_yoy"]}},
+    {{"id": "obs.quality", "text": "...", "evidence_ids": ["finnhub.earnings_surprise.0"]}},
     {{"id": "obs.trend", "text": "...", "evidence_ids": ["trend.summary"]}},
-    {{"id": "obs.risk", "text": "...", "evidence_ids": []}},
+    {{"id": "obs.macro", "text": "...", "evidence_ids": ["news.macro.0"]}},
+    {{"id": "obs.risk", "text": "headline or legal risk", "evidence_ids": ["news.company.0"]}},
     {{"id": "obs.catalyst", "text": "...", "evidence_ids": []}}
   ],
   "book_queries": [
@@ -200,7 +202,10 @@ Return strictly JSON:
 }}
 
 Rules:
-- Every observation must list evidence_ids that exist in the catalog above.
+- Every observation must list evidence_ids that exist in the catalog above (empty only for obs.catalyst when truly unknown).
+- Earnings quality uses finnhub beat/miss lines only, not guesswork.
+- obs.macro must cite news.macro.* when any macro headline is present; note macro.not_live if cached/offline.
+- obs.risk must cite news.company.* when company headlines mention regulation, margins, costs, or legal themes.
 - Do not invent numbers, guidance, or products.
 - book_queries: at most 2 strings, under 120 chars each.
 - Trend observations are historical context, not forecasts.
@@ -301,14 +306,19 @@ EVIDENCE REMINDER (cite ids in claims):
 
 INSTRUCTIONS:
 - Recommendation must follow the memo and cited evidence, not book excerpts alone.
-- claims: REQUIRED at least 4 items (2 driver, 2 risk), each with non-empty evidence_ids from the catalog.
+- claims: REQUIRED at least 5 items (2 driver, 3 risk), each with non-empty evidence_ids from the catalog.
 - Share price and upside MUST cite yahoo.current_price and/or yahoo.target_upside_pct when mentioned.
+- Forward P/E or multiple commentary MUST cite yahoo.forward_pe and yahoo.forward_pe_context.
 - PEG commentary MUST cite yahoo.peg and yahoo.peg_context (growth basis).
-- Named macro/headline (e.g. bank forecasts) MUST cite news.macro.* or news.company.* ids.
-- executive_summary bullets should echo cited claims, not introduce new uncited numbers.
+- EV/EBITDA or P/B "elevated" language MUST include the numeric multiple and cite yahoo.ev_ebitda or yahoo.price_to_book.
+- Earnings beats/misses ONLY from finnhub.earnings_surprise.* catalog lines (actual vs est).
+- Named macro/headline (rates, Fed, sector tape) MUST cite news.macro.*; macro_view must NOT contradict cited macro headlines.
+- If news.company.* or news.macro.* mention risks (legal, margins, memory, rates), at least one risk claim must cite them.
+- executive_summary: include a 6–18 month owner horizon; bullets echo cited claims only.
+- change_the_call: two numeric revisit triggers (e.g. price zone vs forward EPS, or estimate revision) using cited ids.
 - key_factors and risks: leave empty arrays (claims are source of truth).
 - Do not invent a price target. Do not repeat P/E in prose.
-- literature_note: honest if books did not support the call.
+- literature_note: empty string when no book excerpts were used.
 - Do not use em dashes.
 
 Return strictly JSON:
