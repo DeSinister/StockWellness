@@ -312,8 +312,10 @@ INSTRUCTIONS:
 - PEG commentary MUST cite yahoo.peg and yahoo.peg_context (growth basis).
 - EV/EBITDA or P/B "elevated" language MUST include the numeric multiple and cite yahoo.ev_ebitda or yahoo.price_to_book.
 - Earnings beats/misses ONLY from finnhub.earnings_surprise.* catalog lines (actual vs est).
+- Treat Finnhub "inline" quarters as in-line, not a miss; do not call results "mixed" unless at least one clear beat and one clear miss.
 - Named macro/headline (rates, Fed, sector tape) MUST cite news.macro.*; macro_view must NOT contradict cited macro headlines.
-- If news.company.* or news.macro.* mention risks (legal, margins, memory, rates), at least one risk claim must cite them.
+- If MACRO HEADLINES above are non-empty, include exactly one risk claim citing news.macro.0 (or .1) for rates/sector risk.
+- If company headlines mention legal, margins, memory, or costs, one risk claim must cite news.company.*.
 - executive_summary: include a 6–18 month owner horizon; bullets echo cited claims only.
 - change_the_call: two numeric revisit triggers (e.g. price zone vs forward EPS, or estimate revision) using cited ids.
 - key_factors and risks: leave empty arrays (claims are source of truth).

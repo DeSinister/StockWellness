@@ -49,7 +49,9 @@ def fetch_finnhub_extras(ticker: str) -> Dict[str, Any]:
                         est_f = float(estimate)
                         act_f = float(actual)
                         computed = round((act_f - est_f) / abs(est_f) * 100, 2)
-                        if act_f > est_f:
+                        if abs(computed) < 1.25:
+                            beat_miss = "inline"
+                        elif act_f > est_f:
                             beat_miss = "beat"
                         elif act_f < est_f:
                             beat_miss = "miss"

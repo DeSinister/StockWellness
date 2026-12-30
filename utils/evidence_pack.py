@@ -158,6 +158,8 @@ def _earnings_catalog_line(row: Dict[str, Any]) -> str:
     beat = row.get("beat_miss")
     pct = row.get("surprise_percent")
     label = beat or "vs consensus"
+    if label == "inline":
+        label = "in-line vs consensus"
     pct_s = f", {pct}% vs est" if pct is not None else ""
     return (
         f"{period}: {label} — actual {actual} vs est {estimate}{pct_s}"
