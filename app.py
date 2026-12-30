@@ -14,6 +14,7 @@ from utils.request_stats import get_request_stats, increment_analyze_fulfilled
 from utils.llm_client_lambda_api import LambdaAPILLMClient as LLMClient
 from utils.claude_model import AnalysisUnavailableError
 from utils.ticker import is_valid_ticker_symbol, normalize_ticker
+from utils.json_safe import sanitize_for_json
 
 logging.basicConfig(level=logging.INFO)
 logger = logging.getLogger(__name__)
@@ -46,7 +47,7 @@ stock_api = StockAPI()
 news_api = NewsAPI()
 cache = SimpleCache()
 
-CACHE_SCHEMA = 'v3-production-truth'
+CACHE_SCHEMA = 'v4-json-safe'
 
 
 def _jsonify_fulfilled_analysis(payload):
@@ -54,7 +55,7 @@ def _jsonify_fulfilled_analysis(payload):
         increment_analyze_fulfilled()
     except Exception as stat_err:
         logger.warning("Could not update analyze request counter: %s", stat_err)
-    return jsonify(payload)
+    return jsonify(sanitize_for_json(payload))
 
 
 def _normalize_env(val: str) -> str:
@@ -191,8 +192,22 @@ def create_price_chart(price_data, company_name):
             logger.warning("No price data available for chart")
             return None
 
-        dates = [entry['date'] for entry in price_data]
-        closes = [entry['close'] for entry in price_data]
+        import math
+
+        dates = []
+        closes = []
+        for entry in price_data:
+            close = entry.get('close')
+            try:
+                c = float(close)
+            except (TypeError, ValueError):
+                continue
+            if not math.isfinite(c):
+                continue
+            dates.append(entry['date'])
+            closes.append(c)
+        if not dates:
+            return None
 
         fig = go.Figure()
         fig.add_trace(go.Scatter(

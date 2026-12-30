@@ -1,4 +1,5 @@
 import logging
+import math
 import os
 import tempfile
 from datetime import datetime, timedelta, timezone
@@ -30,6 +31,26 @@ def _configure_yfinance_cache() -> None:
 
 
 _configure_yfinance_cache()
+
+
+def _finite_float(value, *, places: int = 2):
+    try:
+        num = float(value)
+    except (TypeError, ValueError):
+        return None
+    if not math.isfinite(num):
+        return None
+    return round(num, places)
+
+
+def _finite_volume(value) -> int:
+    try:
+        num = float(value)
+    except (TypeError, ValueError):
+        return 0
+    if not math.isfinite(num):
+        return 0
+    return int(num)
 
 
 def _fetch_history_via_yahoo_chart(ticker: str, start_date: datetime, end_date: datetime):
@@ -70,22 +91,23 @@ def _fetch_history_via_yahoo_chart(ticker: str, start_date: datetime, end_date: 
     for i, ts in enumerate(timestamps):
         if ts is None:
             continue
-        close = closes[i] if i < len(closes) else None
+        close_raw = closes[i] if i < len(closes) else None
+        close = _finite_float(close_raw)
         if close is None:
             continue
-        open_ = opens[i] if i < len(opens) and opens[i] is not None else close
-        high = highs[i] if i < len(highs) and highs[i] is not None else close
-        low = lows[i] if i < len(lows) and lows[i] is not None else close
+        open_ = opens[i] if i < len(opens) and opens[i] is not None else close_raw
+        high = highs[i] if i < len(highs) and highs[i] is not None else close_raw
+        low = lows[i] if i < len(lows) and lows[i] is not None else close_raw
         volume = volumes[i] if i < len(volumes) and volumes[i] is not None else 0
         day = datetime.fromtimestamp(ts, tz=timezone.utc).strftime("%Y-%m-%d")
         price_data.append(
             {
                 "date": day,
-                "open": round(float(open_), 2),
-                "high": round(float(high), 2),
-                "low": round(float(low), 2),
-                "close": round(float(close), 2),
-                "volume": int(volume),
+                "open": _finite_float(open_) or close,
+                "high": _finite_float(high) or close,
+                "low": _finite_float(low) or close,
+                "close": close,
+                "volume": _finite_volume(volume),
             }
         )
 
@@ -103,17 +125,20 @@ def _history_from_yfinance(ticker: str, start_date: datetime, end_date: datetime
 
     price_data = []
     for _, row in hist_data.iterrows():
+        close = _finite_float(row["Close"])
+        if close is None:
+            continue
         price_data.append(
             {
                 "date": row["Date"],
-                "open": round(row["Open"], 2),
-                "high": round(row["High"], 2),
-                "low": round(row["Low"], 2),
-                "close": round(row["Close"], 2),
-                "volume": int(row["Volume"]),
+                "open": _finite_float(row["Open"]) or close,
+                "high": _finite_float(row["High"]) or close,
+                "low": _finite_float(row["Low"]) or close,
+                "close": close,
+                "volume": _finite_volume(row["Volume"]),
             }
         )
-    return price_data
+    return price_data or None
 
 
 class StockAPI:
