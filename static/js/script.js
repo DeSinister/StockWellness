@@ -396,6 +396,11 @@ function displayStoryHeader(data) {
         priceEl.hidden = !price;
     }
     if (tsEl) tsEl.textContent = formatTimestamp(data.generated_at);
+    const companySrc = document.getElementById('companyNewsSourceLabel');
+    if (companySrc) {
+        const sym = (appState.lastTicker || cd.symbol || '').toUpperCase();
+        companySrc.textContent = sym ? `Finnhub · ${sym}` : 'Finnhub · company news';
+    }
 }
 
 
