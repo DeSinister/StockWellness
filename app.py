@@ -155,6 +155,8 @@ def run_full_analysis(
             'peer_snapshot': evidence_pack.get('peer_snapshot'),
             'spot_price': evidence_pack.get('spot_price'),
             'target_upside_pct': evidence_pack.get('target_upside_pct'),
+            'peg_ratio': evidence_pack.get('peg_ratio'),
+            'peg_implied_growth_pct': evidence_pack.get('peg_implied_growth_pct'),
             'peg_context': evidence_pack.get('peg_context'),
         },
         'generated_at': datetime.now().isoformat(),

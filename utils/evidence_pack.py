@@ -232,8 +232,14 @@ def build_evidence_pack(
     if spot and target_mean:
         upside_pct = round((target_mean - spot) / spot * 100, 2)
 
+    peg_raw = raw_info.get("pegRatio")
+    peg_ratio = _safe_float(peg_raw)
+    trailing_pe_f = _safe_float(company_data.get("pe_ratio"))
+    peg_implied_growth_pct = None
+    if peg_ratio not in (None, 0) and trailing_pe_f is not None:
+        peg_implied_growth_pct = round(trailing_pe_f / peg_ratio, 2)
     peg_ctx = _peg_context(
-        raw_info.get("pegRatio"), company_data.get("pe_ratio"), stmt.get("eps_yoy_pct")
+        peg_raw, company_data.get("pe_ratio"), stmt.get("eps_yoy_pct")
     )
     forward_eps = _safe_float(raw_info.get("forwardEps"))
     trailing_eps = _safe_float(raw_info.get("trailingEps"))
@@ -392,6 +398,8 @@ def build_evidence_pack(
         "global_news_source": macro_source,
         "spot_price": spot,
         "target_upside_pct": upside_pct,
+        "peg_ratio": peg_ratio,
+        "peg_implied_growth_pct": peg_implied_growth_pct,
         "peg_context": peg_ctx,
     }
 

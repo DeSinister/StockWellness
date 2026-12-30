@@ -925,6 +925,16 @@ h1, h2, h3, .sw-brief-headline { font-family: var(--sw-serif); font-weight: 600;
     font-size: 1.0625rem;
 }
 
+.sw-metric-note {
+    margin: 0.625rem 0 0;
+    padding: 0.5rem 0 0.5rem 0.75rem;
+    max-width: 42rem;
+    font-size: 0.8125rem;
+    line-height: 1.45;
+    color: var(--sw-muted);
+    border-left: 2px solid var(--sw-rule);
+}
+
 .sw-chart-frame {
     min-height: 280px;
     margin-top: 0.5rem;

@@ -737,8 +737,14 @@ function displayDetailedAnalysis(data) {
                 { label: '1Y return', value: trend.ret_1y_pct != null ? `${trend.ret_1y_pct}%` : 'N/A' },
                 { label: 'Trend alignment', value: humanizeTrendToken('alignment', trend.alignment) },
             ];
-            if (snapExtra.peg_context) {
-                evidenceRows.push({ label: 'PEG context', value: snapExtra.peg_context });
+            if (snapExtra.peg_ratio != null) {
+                evidenceRows.push({ label: 'PEG (Yahoo)', value: snapExtra.peg_ratio });
+            }
+            if (snapExtra.peg_implied_growth_pct != null) {
+                evidenceRows.push({
+                    label: 'Implied EPS growth (PEG)',
+                    value: `~${snapExtra.peg_implied_growth_pct}%`,
+                });
             }
             evidenceRows.forEach((row, index) => {
                 const item = document.createElement('div');
@@ -750,6 +756,21 @@ function displayDetailedAnalysis(data) {
                 item.style.animationDelay = `${index * 0.05}s`;
                 evidenceGrid.appendChild(item);
             });
+            const pegNote = document.getElementById('pegContextNote');
+            if (pegNote) {
+                const peg = snapExtra.peg_ratio;
+                const implied = snapExtra.peg_implied_growth_pct;
+                const epsYoy = stmt.eps_yoy_pct;
+                if (peg != null && implied != null && epsYoy != null) {
+                    pegNote.textContent =
+                        `Yahoo PEG ${peg} with trailing P/E implies ~${implied}% long-term EPS growth. ` +
+                        `Statement EPS YoY (${epsYoy}%) uses the latest two fiscal years — a different basis than PEG.`;
+                    pegNote.hidden = false;
+                } else {
+                    pegNote.hidden = true;
+                    pegNote.textContent = '';
+                }
+            }
         }
         
         console.log('Detailed analysis display completed successfully');
