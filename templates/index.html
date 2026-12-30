@@ -10,7 +10,7 @@
             <div class="sw-desk-primary sw-desk-sheet">
                 <h1 class="sw-desk-title">One ticker, <span class="sw-desk-em">one sourced brief</span></h1>
                 <p class="sw-desk-lead">
-                    Price, news, and investing-book context in one scrollable brief, with a BUY/HOLD/SELL view you can check against the data behind each section. For learning, not trading advice.
+                    Price, news, and book excerpts when search finds a match, in one scrollable brief with an explained BUY/HOLD/SELL view. For learning, not trading advice.
                 </p>
                 <p class="sw-desk-sources" aria-label="Pipeline sources">
                     <span>Yahoo Finance</span>
@@ -51,8 +51,8 @@
                     <li>Fundamentals, key factors, risks &amp; price chart</li>
                     <li>Company news <span class="sw-aside-source">Finnhub</span></li>
                     <li>Macro context <span class="sw-aside-source">Tavily</span></li>
-                    <li>Investing books</li>
-                    <li>Cited references for every block</li>
+                    <li>Investing books when search finds relevant excerpts</li>
+                    <li>News source list (sections III and IV)</li>
                 </ul>
             </aside>
         </div>
@@ -76,21 +76,30 @@
             <div id="resultsContent" class="sw-brief-body" style="display: none;">
                 <header class="sw-brief-mast">
                     <h1 class="sw-brief-headline">
-                        <span id="reportTicker" class="sw-ticker"></span>
-                        <span class="sw-headline-sep">·</span>
-                        <span id="companyName"></span>
+                        <span class="sw-brief-headline-main">
+                            <span id="reportTicker" class="sw-ticker"></span>
+                            <span class="sw-headline-sep">·</span>
+                            <span id="companyName"></span>
+                        </span>
+                        <span id="reportPrice" class="sw-headline-price"></span>
                     </h1>
-                    <p class="sw-brief-dek">Fundamentals, news, macro themes, book excerpts, and model synthesis in one scroll.</p>
                     <p class="sw-brief-meta"><span id="analysisTimestamp"></span></p>
                 </header>
 
-                <section class="sw-brief-section sw-verdict" aria-labelledby="verdictHeading">
+                <section class="sw-brief-section sw-snapshot-first" aria-labelledby="snapshotHeading">
+                    <h2 id="snapshotHeading" class="sw-inline-section-title">Valuation snapshot</h2>
+                    <p class="sw-section-source">Yahoo Finance</p>
+                    <div class="sw-metrics" id="fundamentalsGrid"></div>
+                </section>
+
+                <section class="sw-brief-section sw-verdict">
                     <div class="sw-section-label"><span class="sw-section-num">I</span> Recommendation &amp; thesis</div>
-                    <div class="sw-verdict-band">
-                        <h2 id="verdictHeading" class="sw-verdict-label">Verdict</h2>
+                    <div class="sw-verdict-hero">
                         <div class="recommendation-badge" aria-live="polite"><span id="recommendationText"></span></div>
                     </div>
-                    <div class="sw-prose" id="recommendationRationale"></div>
+                    <div id="verdictBlocks" class="sw-verdict-blocks"></div>
+                    <p class="sw-prose sw-prose--legacy" id="recommendationRationale" hidden></p>
+                    <p class="sw-section-source sw-verdict-cite">Model synthesis, not cited line-by-line; see news list below</p>
                     <dl class="sw-target-dl">
                         <dt>Wall Street consensus (Yahoo)</dt>
                         <dd id="streetRecommendation" class="sw-target-value"></dd>
@@ -106,16 +115,14 @@
                     <div class="sw-section-label"><span class="sw-section-num">II</span> Fundamentals &amp; market data</div>
                     <div class="sw-two-col">
                         <div class="sw-col-block">
-                            <h3 class="sw-h3">Drivers</h3>
+                            <h3 class="sw-h3">Bull case</h3>
                             <ul id="keyFactorsList" class="sw-list"></ul>
                         </div>
                         <div class="sw-col-block">
-                            <h3 class="sw-h3">Risk register</h3>
+                            <h3 class="sw-h3">Bear case</h3>
                             <ul id="riskFactorsList" class="sw-list sw-list--risks"></ul>
                         </div>
                     </div>
-                    <h3 class="sw-h3 sw-h3--spaced">Valuation snapshot</h3>
-                    <div class="sw-metrics" id="fundamentalsGrid"></div>
                     <h3 class="sw-h3 sw-h3--spaced">Price history (6M)</h3>
                     <div class="sw-chart-frame" id="priceChart"></div>
                 </section>
@@ -140,7 +147,8 @@
             </section>
 
             <section class="sw-brief-section sw-brief-references sw-report-part sources-references-section">
-                <div class="sw-section-label"><span class="sw-section-num">VI</span> Source list</div>
+                <div class="sw-section-label"><span class="sw-section-num">VI</span> News source list</div>
+                <p class="sw-section-source">Headlines from sections III and IV · verdict is synthesis, not inline-cited</p>
                 <div id="referencesContainer" class="references-container"></div>
             </section>
         </article>

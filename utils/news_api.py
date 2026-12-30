@@ -2,10 +2,13 @@ import logging
 import os
 import re
 from concurrent.futures import ThreadPoolExecutor
-from datetime import datetime, timedelta, timezone
+from datetime import date, datetime, timedelta, timezone
 from typing import Dict, List, Tuple
 
 import requests
+
+from .article_dates import resolve_article_published_at
+from .macro_filters import filter_macro_articles, prepare_macro_display
 
 logging.basicConfig(level=logging.INFO)
 logger = logging.getLogger(__name__)
@@ -144,6 +147,9 @@ class NewsAPI:
                     "published_at": published,
                     "category": item.get("category", "company"),
                 }
+                resolved = resolve_article_published_at(candidate)
+                if resolved:
+                    candidate["published_at"] = resolved
                 if not self._article_matches_company(candidate, ticker, company_name):
                     continue
                 articles.append(candidate)
@@ -163,13 +169,37 @@ class NewsAPI:
         self, sector: str = "stock market"
     ) -> Tuple[List[Dict], str, str]:
         """Tavily first; NewsData fallback. Returns (articles, macro_brief, source_name)."""
-        articles, brief = self.get_global_context_tavily(sector)
-        if articles or brief:
-            return articles, brief, "tavily"
-
-        articles = self.get_global_affairs_news(max_articles=8)
+        raw_tavily, brief, tavily_note = self.get_global_context_tavily(sector)
+        articles = prepare_macro_display(raw_tavily, sector=sector)
+        if raw_tavily and not articles:
+            logger.info(
+                "Tavily dated articles failed relevance filter (count=%s)",
+                len(raw_tavily),
+            )
         if articles:
+            if brief:
+                return articles, brief, "tavily"
+            return articles, "", "tavily"
+        if tavily_note:
+            logger.info("Tavily macro empty: %s", tavily_note)
+
+        raw_newsdata = self.get_global_affairs_news(max_articles=15)
+        dated = filter_macro_articles(raw_newsdata, max_age_days=21, limit=12)
+        articles = prepare_macro_display(dated, sector=sector)
+        if articles:
+            logger.info(
+                "NewsData macro fallback kept %s articles (raw=%s, dated=%s)",
+                len(articles),
+                len(raw_newsdata),
+                len(dated),
+            )
             return articles, "", "newsdata"
+        if raw_newsdata:
+            logger.info(
+                "NewsData fallback dropped all %s articles (dated=%s) after relevance filter",
+                len(raw_newsdata),
+                len(dated),
+            )
 
         return [], "", "none"
 
@@ -181,22 +211,60 @@ class NewsAPI:
                 return str(val)
         return ""
 
-    def get_global_context_tavily(
-        self, sector: str = "stock market", max_results: int = 5
-    ) -> Tuple[List[Dict], str]:
-        if not self.tavily_key:
-            return [], ""
+    @staticmethod
+    def _macro_window_dates(days: int = 21) -> tuple[str, str]:
+        end = date.today()
+        start = end - timedelta(days=days)
+        return start.isoformat(), end.isoformat()
 
+    def _tavily_rows_from_response(self, data: Dict) -> List[Dict]:
+        articles: List[Dict] = []
+        for item in data.get("results") or []:
+            title = item.get("title") or ""
+            if not title:
+                continue
+            content = item.get("content") or ""
+            pub = self._tavily_published_at(item)
+            row = {
+                "title": title,
+                "description": (content or title)[:500],
+                "url": item.get("url") or "",
+                "source": "Tavily",
+                "published_at": pub or "",
+                "category": "global",
+            }
+            resolved = resolve_article_published_at(row)
+            if not resolved:
+                continue
+            row["published_at"] = resolved
+            articles.append(row)
+        return articles
+
+    def _tavily_search(
+        self,
+        *,
+        sector: str,
+        topic: str,
+        max_results: int = 12,
+        filter_by_published_date: bool = True,
+    ) -> Tuple[List[Dict], str, str]:
+        """Returns (dated_articles, answer, status_note)."""
         sector_label = sector if sector and sector != "N/A" else "US equity markets"
         query = (
-            f"Federal Reserve interest rates geopolitical risk stock market impact "
-            f"{sector_label} latest news"
+            f"US Federal Reserve interest rates inflation stock market {sector_label} "
+            f"latest"
         )
+        start_date, end_date = self._macro_window_dates(21)
         payload = {
             "query": query,
-            "search_depth": "basic",
+            "topic": topic,
+            "search_depth": "advanced",
             "include_answer": True,
             "max_results": max_results,
+            "start_date": start_date,
+            "end_date": end_date,
+            "include_published_date": True,
+            "filter_by_published_date": filter_by_published_date,
         }
         headers = {
             "Content-Type": "application/json",
@@ -210,38 +278,53 @@ class NewsAPI:
                 timeout=15,
             )
             if response.status_code != 200:
-                logger.error("Tavily error %s: %s", response.status_code, response.text[:300])
-                return [], ""
+                note = f"HTTP {response.status_code}: {response.text[:160]}"
+                logger.error("Tavily %s error: %s", topic, note)
+                return [], "", note
 
             data = response.json()
             answer = (data.get("answer") or "").strip()
-            articles = []
-            for item in data.get("results") or []:
-                title = item.get("title") or ""
-                if not title:
-                    continue
-                content = item.get("content") or ""
-                pub = self._tavily_published_at(item)
-                if not pub:
-                    pub = datetime.now(timezone.utc).isoformat()
-                articles.append(
-                    {
-                        "title": title,
-                        "description": (content or title)[:500],
-                        "url": item.get("url") or "",
-                        "source": "Tavily",
-                        "published_at": pub,
-                        "category": "global",
-                    }
-                )
-            logger.info("Tavily returned %s results", len(articles))
-            return articles, answer
+            raw_rows = self._tavily_rows_from_response(data)
+            dated = filter_macro_articles(raw_rows, max_age_days=21, limit=12)
+            note = (
+                f"topic={topic} raw={len(raw_rows)} after_recency={len(dated)} "
+                f"filter_by_date={filter_by_published_date}"
+            )
+            logger.info("Tavily %s: %s", topic, note)
+            return dated, answer, note
         except requests.RequestException as exc:
-            logger.error("Tavily network error: %s", exc)
-            return [], ""
+            note = f"network error ({topic}): {exc}"
+            logger.error("Tavily %s", note)
+            return [], "", note
         except Exception as exc:
-            logger.error("Tavily error: %s", exc)
-            return [], ""
+            note = f"error ({topic}): {exc}"
+            logger.error("Tavily %s", note)
+            return [], "", note
+
+    def get_global_context_tavily(
+        self, sector: str = "stock market", max_results: int = 12
+    ) -> Tuple[List[Dict], str, str]:
+        if not self.tavily_key:
+            return [], "", "TAVILY_API_KEY not configured"
+
+        articles, answer, note = self._tavily_search(
+            sector=sector, topic="finance", max_results=max_results
+        )
+        if articles:
+            return articles, answer, note
+
+        if "after_recency=0" in note or "raw=0" in note:
+            logger.info(
+                "Tavily finance empty after date/recency filter; retrying topic=news"
+            )
+            news_articles, news_answer, news_note = self._tavily_search(
+                sector=sector, topic="news", max_results=max_results
+            )
+            if news_articles:
+                return news_articles, news_answer or answer, news_note
+            return [], "", f"{note}; news retry: {news_note}"
+
+        return [], "", note
 
     def get_global_affairs_news(
         self,
@@ -250,7 +333,6 @@ class NewsAPI:
         max_articles=15,
     ):
         """NewsData.io fallback for global headlines."""
-        topics = topics or ["Global Tension", "Federal Reserve", "Interest Rates"]
         if not self.newsdata_key:
             logger.error("NewsData API key not configured")
             return []
@@ -258,7 +340,10 @@ class NewsAPI:
         try:
             params = {
                 "apikey": self.newsdata_key,
-                "q": "geopolitical tension OR Federal Reserve OR interest rates OR stock market",
+                "q": (
+                    '"Federal Reserve" OR "interest rates" OR inflation OR '
+                    '"stock market" OR "S&P 500" OR Nasdaq OR "Treasury yields"'
+                ),
                 "language": "en",
                 "size": min(max_articles, 10),
                 "removeduplicate": 1,
@@ -285,18 +370,20 @@ class NewsAPI:
                     content_clean = content.split("[+")[0].strip()
                     if content_clean and len(content_clean) > len(description):
                         full_details = f"{description} {content_clean}"
-                articles.append(
-                    {
-                        "title": article["title"],
-                        "description": full_details[:500]
-                        + ("..." if len(full_details) > 500 else ""),
-                        "url": article["link"],
-                        "source": article.get("source", {}).get("name", "NewsData"),
-                        "published_at": article.get("pubDate", ""),
-                        "content": content,
-                        "category": "global",
-                    }
-                )
+                row = {
+                    "title": article["title"],
+                    "description": full_details[:500]
+                    + ("..." if len(full_details) > 500 else ""),
+                    "url": article["link"],
+                    "source": article.get("source", {}).get("name", "NewsData"),
+                    "published_at": article.get("pubDate", ""),
+                    "content": content,
+                    "category": "global",
+                }
+                resolved = resolve_article_published_at(row)
+                if resolved:
+                    row["published_at"] = resolved
+                articles.append(row)
                 if len(articles) >= max_articles:
                     break
 

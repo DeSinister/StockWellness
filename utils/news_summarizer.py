@@ -98,6 +98,67 @@ Return ONLY key investment themes as a short summary suitable for semantic book 
             logger.error(f"Error generating news summary: {e}")
             return self._get_fallback_summary(articles_for_fallback)
     
+    @staticmethod
+    def _finish_prose(text: str, max_len: int = 720) -> str:
+        text = (text or "").strip()
+        if not text:
+            return ""
+        if len(text) <= max_len:
+            if text[-1] not in ".!?":
+                return f"{text}."
+            return text
+        chunk = text[:max_len]
+        for idx in range(len(chunk) - 1, 48, -1):
+            if chunk[idx] in ".!?":
+                return chunk[: idx + 1].strip()
+        trimmed = chunk.rsplit(" ", 1)[0].strip()
+        return f"{trimmed}." if trimmed else text[:max_len].strip() + "."
+
+    def synthesize_macro_display_brief(
+        self, global_articles: List[Dict[str, Any]], tavily_answer: str = ""
+    ) -> str:
+        """Coherent macro paragraph for Section IV (not book-search keywords)."""
+        if not global_articles:
+            return ""
+        if not self.client:
+            return self._finish_prose(tavily_answer or "")
+
+        lines = []
+        for i, article in enumerate(global_articles, 1):
+            title = article.get("title") or ""
+            desc = (article.get("description") or "")[:280]
+            pub = article.get("published_at") or "date not listed"
+            lines.append(f"{i}. [{pub}] {title}: {desc}")
+        context = "\n".join(lines)
+        prompt = f"""
+Write 2-4 complete sentences summarizing the macro backdrop for this equity.
+These headlines are already filtered for US rates, inflation, broad US markets, or the issuer sector.
+Use only what they support. Do not add foreign-index stories, geopolitical history, or themes absent from the list.
+If the list is thin, keep the summary short and neutral rather than padding.
+End on a finished sentence. Do not use bullet points, semicolon chains, or em dashes.
+
+Headlines:
+{context}
+
+Optional Tavily digest (may be partial; rewrite cleanly, same relevance rules):
+{tavily_answer or "(none)"}
+"""
+        try:
+            response = claude_messages_create(
+                self.client,
+                max_tokens=640,
+                system=(
+                    "You write clear investor-facing macro summaries from pre-filtered headlines only."
+                ),
+                messages=[{"role": "user", "content": prompt}],
+                effort="low",
+            )
+            text = extract_message_text(response).strip()
+            return self._finish_prose(text or tavily_answer or "")
+        except Exception as exc:
+            logger.error("Macro display brief failed: %s", exc)
+            return self._finish_prose(tavily_answer or "")
+
     def _get_fallback_summary(self, news_articles: List[Dict[str, Any]]) -> str:
         """Provide fallback summary when LLM is not available"""
         

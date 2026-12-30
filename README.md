@@ -1,6 +1,6 @@
 # StockWellness
 
-Flask app: one ticker → scrollable equity brief (Yahoo fundamentals, Finnhub + Tavily news, AWS book RAG, Claude **BUY / HOLD / SELL**). Educational only — not financial advice.
+Flask app: one ticker → scrollable equity brief (Yahoo fundamentals, Finnhub + Tavily news, AWS book RAG, Claude **BUY / HOLD / SELL**). Educational only, not financial advice.
 
 ## Run locally
 

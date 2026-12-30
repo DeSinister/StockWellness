@@ -4,9 +4,10 @@
 {% block body_class %}sw-page-about{% endblock %}
 
 {% block content %}
+<div class="sw-about-desk">
 <div class="sw-about-shell">
     <aside class="sw-about-rail" aria-label="On this page">
-        <p class="sw-about-rail-title">StockWellness</p>
+        <p class="sw-about-rail-kicker">On this page</p>
         <nav class="sw-about-toc" aria-label="Page sections">
             <a href="#about-purpose">Overview</a>
             <a href="#about-report">The report</a>
@@ -25,9 +26,9 @@
             <header class="sw-about-mast" id="about-purpose">
                 <h1 class="sw-about-title">One pipeline, one sourced brief</h1>
                 <p class="sw-about-lead">
-                    Enter a ticker on Home and get a scrollable equity memo—not a chat. Yahoo fundamentals and price history,
+                    Enter a ticker on Home and get a scrollable equity memo, not a chat. Yahoo fundamentals and price history,
                     Finnhub company news, Tavily macro context, semantic excerpts from six investing books, and a Claude
-                    BUY/HOLD/SELL thesis with every block labeled so you can see what is live data and what is synthesis.
+                    BUY/HOLD/SELL thesis with section labels for live data vs model synthesis; news headlines are listed in the source list at the end of the report, and the verdict is not inline-cited.
                 </p>
                 <p class="sw-about-lead sw-about-lead--note">
                     Educational research only. Not financial advice or a brokerage.
@@ -44,8 +45,8 @@
             <section class="sw-about-block" id="about-report">
                 <h2 class="sw-about-h2">What lands on the report</h2>
                 <p class="sw-about-muted">
-                    The live brief always uses the same six sections you see after a run on Home. First request for a ticker
-                    can take up to about a minute; repeat views for the same symbol may load from cache for roughly an hour.
+                    Sections I through II always appear; III and IV add news; V (books) only when search finds relevant excerpts; VI lists cited headlines.
+                    First request for a ticker can take up to about 90 seconds; repeat views may load from cache for about an hour (shorter when books were empty).
                 </p>
 
                 <div class="sw-about-table-wrap" role="region" aria-label="Report sections I through VI">
@@ -96,8 +97,8 @@
             <section class="sw-about-block" id="about-pipeline">
                 <h2 class="sw-about-h2">When you run a ticker</h2>
                 <p class="sw-about-muted">
-                    One <code>POST /analyze</code> request. The server normalizes the symbol, loads market data, fetches news in parallel,
-                    derives themes for book search, filters retrieval noise, then asks Claude for structured JSON. Map this flow on a live
+                    Each run on Home kicks off one analysis on the server: normalize the symbol, load market data, fetch news in parallel,
+                    apply server-side news and book cleanup, then asks Claude for structured JSON. Map this flow on a live
                     <a href="{{ url_for('index', ticker='MSFT') }}">MSFT run</a>.
                 </p>
 
@@ -108,11 +109,11 @@
                     </li>
                     <li>
                         <span class="sw-about-flow-src">Market</span>
-                        <span class="sw-about-flow-desc">Company facts, Street targets, six months of OHLC—feeds section II and the chart.</span>
+                        <span class="sw-about-flow-desc">Company facts, Street targets, six months of OHLC. Feeds section II and the chart.</span>
                     </li>
                     <li>
                         <span class="sw-about-flow-src">News</span>
-                        <span class="sw-about-flow-desc">Finnhub issuer headlines plus Tavily macro brief (NewsData only as fallback).</span>
+                        <span class="sw-about-flow-desc">Finnhub issuer headlines plus Tavily macro (NewsData fallback), recent and dated only.</span>
                     </li>
                     <li>
                         <span class="sw-about-flow-src">Themes</span>
@@ -120,11 +121,11 @@
                     </li>
                     <li>
                         <span class="sw-about-flow-src">Books</span>
-                        <span class="sw-about-flow-desc">Lambda + embeddings return ranked excerpts; junk chunks are filtered before synthesis.</span>
+                        <span class="sw-about-flow-desc">Lambda returns candidates; front matter, TOC chains, and low-quality chunks are dropped and reranked. Section V hides when nothing relevant remains.</span>
                     </li>
                     <li>
                         <span class="sw-about-flow-src">Verdict</span>
-                        <span class="sw-about-flow-desc">Claude writes BUY/HOLD/SELL, rationale, factors, and risks—sections I and VI on Home.</span>
+                        <span class="sw-about-flow-desc">Claude writes BUY/HOLD/SELL, rationale, factors, and risks on Home; cited headlines appear in the source list.</span>
                     </li>
                 </ol>
 
@@ -136,30 +137,16 @@
                         </p>
                     </li>
                     <li class="sw-about-timeline-item">
-                        <p class="sw-about-timeline-kicker">Cold start honesty</p>
+                        <p class="sw-about-timeline-kicker">Cold start</p>
                         <p class="sw-about-timeline-text">
-                            The first book-search call on AWS can take 30–90 seconds; loading copy on Home states that explicitly.
+                            The first book-search call on AWS can take 30-90 seconds; loading copy on Home states that explicitly.
                         </p>
                     </li>
                     <li class="sw-about-timeline-item">
                         <p class="sw-about-timeline-kicker">Cache policy</p>
                         <p class="sw-about-timeline-text">
-                            Reports cache for about an hour only when book excerpts came back usable—partial or failed RAG is not stored.
+                            Reports cache after every successful run (about an hour with book excerpts, roughly twenty minutes without).
                         </p>
-                    </li>
-                </ul>
-            </section>
-
-            <section class="sw-about-block" id="about-who">
-                <h2 class="sw-about-h2">Who this is for</h2>
-                <ul class="sw-about-diff">
-                    <li>
-                        <strong>Recruiters and hiring managers</strong>
-                        <span>Skim pipeline and sources here, then run a ticker on Home and trace each section to the table above—this is a live ML portfolio artifact, not a slide deck.</span>
-                    </li>
-                    <li>
-                        <strong>Curious readers</strong>
-                        <span>Pick a symbol you follow and read sections I–VI top to bottom. You do not need API keys or jargon; sources are named in the UI.</span>
                     </li>
                 </ul>
             </section>
@@ -173,10 +160,10 @@
                         <tr><th scope="row">Surface</th><td>Flask, Jinja, <code>report-ui.css</code>, Plotly charts</td></tr>
                         <tr><th scope="row">Prices &amp; fundamentals</th><td>Yahoo Finance (<code>yfinance</code>)</td></tr>
                         <tr><th scope="row">Company news</th><td>Finnhub</td></tr>
-                        <tr><th scope="row">Macro news</th><td>Tavily, with NewsData.io fallback</td></tr>
+                        <tr><th scope="row">Macro news</th><td>Tavily (three-week dated window), NewsData.io fallback</td></tr>
                         <tr><th scope="row">Book excerpts</th><td>AWS Lambda + API Gateway, <code>all-mpnet-base-v2</code> on S3 corpus</td></tr>
                         <tr><th scope="row">Synthesis</th><td>Anthropic Claude (themes + verdict JSON)</td></tr>
-                        <tr><th scope="row">Deploy</th><td>Render + Gunicorn; <code>GET /health</code> for key checks</td></tr>
+                        <tr><th scope="row">Deploy</th><td>Render + Gunicorn</td></tr>
                     </tbody>
                 </table>
             </section>
@@ -222,6 +209,7 @@
             </section>
         </article>
     </div>
+</div>
 </div>
 {% include 'partials/built_by.html' %}
 {% endblock %}

@@ -47,7 +47,7 @@ stock_api = StockAPI()
 news_api = NewsAPI()
 cache = SimpleCache()
 
-CACHE_SCHEMA = 'v4-json-safe'
+CACHE_SCHEMA = 'v6-macro-ui5'
 
 
 def _jsonify_fulfilled_analysis(payload):
@@ -171,12 +171,8 @@ def analyze_stock():
             'generated_at': datetime.now().isoformat()
         }
 
-        rag_ok = (
-            not analysis.get('rag_api_failed')
-            and analysis.get('rag_had_usable_sources')
-        )
-        if rag_ok:
-            cache.set(cache_key, result, expiry_hours=1)
+        cache_hours = 1.0 if analysis.get('rag_had_usable_sources') else 0.35
+        cache.set(cache_key, result, expiry_hours=cache_hours)
 
         logger.info(f"Successfully completed analysis for {ticker}")
         return _jsonify_fulfilled_analysis(result)

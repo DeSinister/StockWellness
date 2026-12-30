@@ -24,7 +24,7 @@
     <script src="https://cdn.plot.ly/plotly-2.26.0.min.js"></script>
     
     <!-- Custom Styles -->
-    <link rel="stylesheet" href="{{ url_for('static', filename='css/report-ui.css', v='sw3-prod6') }}">
+    <link rel="stylesheet" href="{{ url_for('static', filename='css/report-ui.css', v='sw3-prod18') }}">
     
     <!-- Meta Tags for SEO -->
     <meta name="description" content="Live stock research brief: Yahoo fundamentals, Finnhub and Tavily news, book search, and an explained recommendation. Not financial advice.">
@@ -45,29 +45,22 @@
     
 </head>
 <body class="sw-body {% block body_class %}{% endblock %}">
-    <nav class="navbar navbar-expand-lg fixed-top sw-nav">
-        <div class="container">
-            <a class="navbar-brand" href="/">
-                <i class="fas fa-chart-line me-2"></i>
-                <span class="fw-bold">StockWellness</span>
-                <!-- <span class="badge ms-2">ENTERPRISE</span> -->
-            </a>
-            
-            <button class="navbar-toggler" type="button" data-bs-toggle="collapse" data-bs-target="#navbarNav" aria-controls="navbarNav" aria-expanded="false" aria-label="Toggle navigation">
-                <span class="navbar-toggler-icon"></span>
+    <nav class="navbar navbar-expand-md fixed-top sw-nav" aria-label="Site">
+        <div class="sw-nav-inner">
+            <a class="navbar-brand sw-nav-brand" href="/">StockWellness</a>
+
+            <button class="navbar-toggler sw-nav-toggler" type="button" data-bs-toggle="collapse" data-bs-target="#navbarNav" aria-controls="navbarNav" aria-expanded="false" aria-label="Open menu">
+                <span class="sw-nav-toggler-bar" aria-hidden="true"></span>
+                <span class="sw-nav-toggler-bar" aria-hidden="true"></span>
             </button>
-            
-            <div class="collapse navbar-collapse" id="navbarNav">
-                <ul class="navbar-nav ms-auto">
+
+            <div class="collapse navbar-collapse sw-nav-collapse" id="navbarNav">
+                <ul class="navbar-nav sw-nav-links">
                     <li class="nav-item">
-                        <a class="nav-link" href="/">
-                            <i class="fas fa-home me-1"></i>Home
-                        </a>
+                        <a class="nav-link{% if request.endpoint == 'index' %} sw-nav-link--active{% endif %}" href="/"{% if request.endpoint == 'index' %} aria-current="page"{% endif %}>Home</a>
                     </li>
                     <li class="nav-item">
-                        <a class="nav-link" href="/about">
-                            <i class="fas fa-info-circle me-1"></i>About
-                        </a>
+                        <a class="nav-link{% if request.endpoint == 'about' %} sw-nav-link--active{% endif %}" href="/about"{% if request.endpoint == 'about' %} aria-current="page"{% endif %}>About</a>
                     </li>
                 </ul>
             </div>
@@ -85,7 +78,7 @@
     <!-- Bootstrap JS -->
     <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/js/bootstrap.bundle.min.js"></script>
     
-    <script src="{{ url_for('static', filename='js/script.js', v='sw3-prod6') }}"></script>
+    <script src="{{ url_for('static', filename='js/script.js', v='sw3-prod18') }}"></script>
 
     {% block scripts %}{% endblock %}
 </body>

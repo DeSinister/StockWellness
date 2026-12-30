@@ -8,7 +8,8 @@ from typing import Any, Dict
 from .news_api import NewsAPI
 from .news_summarizer import NewsSummarizer
 from .price_context import summarize_price_context
-from .rag_filters import filter_rag_results
+from .rag_filters import filter_rag_results, is_junk_book_chunk
+from .display_format import sanitize_analysis_copy, strip_em_dashes
 from .claude_model import AnalysisUnavailableError, claude_messages_create, extract_message_text
 
 logging.basicConfig(level=logging.INFO)
@@ -88,6 +89,15 @@ class LambdaAPILLMClient:
             global_news = news_bundle.get('global_news', []) or []
             macro_brief = news_bundle.get('macro_brief', '') or ''
             global_source = news_bundle.get('global_source', 'none') or 'none'
+            if not global_news:
+                macro_brief = ""
+            if self.news_summarizer and global_news:
+                try:
+                    macro_brief = self.news_summarizer.synthesize_macro_display_brief(
+                        global_news, macro_brief
+                    )
+                except Exception as e:
+                    logger.error("Macro display synthesis failed: %s", e)
 
             ticker = company_data.get('symbol', 'UNKNOWN')
             sector = company_data.get('sector', 'N/A')
@@ -127,7 +137,7 @@ class LambdaAPILLMClient:
             global_news_block = "No macro headlines available."
             if self.news_api:
                 company_news_block = self.news_api.format_news_for_llm(company_news[:5])
-                global_news_block = self.news_api.format_news_for_llm(global_news[:5])
+                global_news_block = self.news_api.format_news_for_llm(global_news)
 
             price_stats = summarize_price_context(price_data)
             summary_snippet = (company_data.get('summary') or 'N/A')[:400]
@@ -169,16 +179,26 @@ BOOK EXCERPTS (semantic search):
 {book_context}
 
 INSTRUCTIONS:
-- Provide a concise BUY, HOLD, or SELL recommendation.
-- Weigh fundamentals, price action, Street targets, the company and macro news above, and book excerpts.
-- List key success factors and risks grounded in the inputs above; do not invent facts not supported by the data.
-- Do not invent a price target; Street targets are shown separately from Yahoo Finance.
-- Return strictly in JSON format as below:
+- Provide BUY, HOLD, or SELL. Valuation metrics appear in a separate snapshot; do not repeat P/E, price, or market cap in prose.
+- Do not use em dashes in any field. Use commas or short sentences instead.
+- If no macro headlines were supplied, keep macro_view to one neutral sentence (no apology about weak coverage).
+- When macro headlines are supplied, they are already relevance-filtered (US macro and sector). Tie macro_view only to those themes; do not import stories that are not in the bundle.
+- Weigh fundamentals, price action, Street targets, news, macro, and book excerpts when present.
+- key_factors: only supportive points (bull case); no risks or caveats here. Put negatives in risks.
+- Do not invent a price target.
+- If book excerpts are missing or irrelevant, say so briefly in literature_note; do not pretend books supported the call.
+- Return strictly JSON:
 
 {{
     "recommendation": "BUY|HOLD|SELL",
-    "rationale": "<detailed explanation>",
-    "key_factors": ["<factor 1>", "<factor 2>"],
+    "executive_summary": ["<sentence 1>", "<sentence 2>", "<sentence 3>"],
+    "valuation_view": "<1-2 sentences on valuation vs Street, no repeated metrics>",
+    "price_action_view": "<1-2 sentences on recent price trend>",
+    "macro_view": "<1-2 sentences tying macro to this name>",
+    "change_the_call": "<what would flip the recommendation>",
+    "literature_note": "<how books informed the call, or honest gap>",
+    "rationale": "<optional legacy paragraph; keep short if using blocks above>",
+    "key_factors": ["<support 1>", "<support 2>"],
     "risks": ["<risk 1>", "<risk 2>"]
 }}
 """
@@ -198,6 +218,7 @@ INSTRUCTIONS:
                 if json_start != -1 and json_end != -1:
                     json_str = response_text[json_start:json_end]
                     analysis = json.loads(json_str)
+                    analysis = sanitize_analysis_copy(analysis)
                 else:
                     raise ValueError("No JSON found in response")
 
@@ -209,6 +230,8 @@ INSTRUCTIONS:
 
             formatted_sources = []
             for r in rag_results:
+                if is_junk_book_chunk(r.get("text")):
+                    continue
                 chapter = (r.get("chapter") or "").strip()
                 if chapter.lower() in ("investment principles", "n/a", "unknown"):
                     chapter = ""
@@ -220,16 +243,22 @@ INSTRUCTIONS:
                     'relevance_score': r.get('similarity', 0.5)
                 })
 
+            show_literature = bool(formatted_sources)
             analysis['rag_context'] = {
-                'sources': formatted_sources,
-                'reasoning': f"Found {len(rag_results)} relevant investment principles from classic literature",
-                'global_news': global_news[:5],
+                'sources': formatted_sources if show_literature else [],
+                'reasoning': (
+                    f"Matched {len(formatted_sources)} investing-book excerpts"
+                    if show_literature
+                    else "No relevant book excerpts for this run"
+                ),
+                'global_news': global_news,
                 'company_news': company_news[:5],
-                'macro_brief': macro_brief,
+                'macro_brief': strip_em_dashes(macro_brief),
                 'global_news_source': global_source,
+                'literature_visible': show_literature,
             }
             analysis['rag_api_failed'] = rag_api_failed
-            analysis['rag_had_usable_sources'] = bool(formatted_sources)
+            analysis['rag_had_usable_sources'] = show_literature
             return analysis
 
         except AnalysisUnavailableError:

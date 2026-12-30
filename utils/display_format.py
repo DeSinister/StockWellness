@@ -1,5 +1,29 @@
 """Format Yahoo numeric fields for API responses and UI."""
 
+import re
+from typing import Any
+
+
+def strip_em_dashes(text: str) -> str:
+    """Replace em dashes with commas for reader-facing prose."""
+    if not text or not isinstance(text, str):
+        return text
+    out = text.replace(" \u2014 ", ", ").replace("\u2014", ", ")
+    out = re.sub(r",\s*,", ",", out)
+    out = re.sub(r"\s+,", ",", out)
+    return out
+
+
+def sanitize_analysis_copy(value: Any) -> Any:
+    """Walk analysis JSON and remove em dashes from strings."""
+    if isinstance(value, str):
+        return strip_em_dashes(value)
+    if isinstance(value, list):
+        return [sanitize_analysis_copy(item) for item in value]
+    if isinstance(value, dict):
+        return {key: sanitize_analysis_copy(item) for key, item in value.items()}
+    return value
+
 
 def format_dividend_yield(value) -> str:
     if value is None or value == "N/A":

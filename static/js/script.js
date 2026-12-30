@@ -170,8 +170,13 @@ function startAnalysis(ticker) {
     performAnalysis(ticker);
 }
 
+function setReportChromeActive(active) {
+    document.body.classList.toggle('sw-report-active', Boolean(active));
+}
+
 // Show Loading State
 function showLoadingState() {
+    setReportChromeActive(true);
     const resultsSection = document.getElementById('resultsSection');
     const loadingState = document.getElementById('loadingState');
     const resultsContent = document.getElementById('resultsContent');
@@ -306,6 +311,7 @@ function displayResults(data) {
     console.log('Displaying results:', data);
     
     try {
+        setReportChromeActive(true);
         clearAnalysisError();
         const resultsSection = document.getElementById('resultsSection');
         const resultsContent = document.getElementById('resultsContent');
@@ -326,7 +332,6 @@ function displayResults(data) {
         if (priceSection) priceSection.classList.add('show');
         if (companySection) companySection.classList.add('show');
         document.querySelectorAll('.global-context-section').forEach((el) => el.classList.add('show'));
-        if (literatureSection) literatureSection.classList.add('show');
         if (referencesSection) referencesSection.classList.add('show');
 
         
@@ -340,7 +345,20 @@ function displayResults(data) {
         } catch (e) { console.error('Error in displayPriceChart:', e); }
         try { displayCompanyNews(data.analysis.rag_context); } catch (e) { console.error('Error in displayCompanyNews:', e); }
         try { displayGlobalContext(data.analysis.rag_context); } catch (e) { console.error('Error in displayGlobalContext:', e); }
-        try { displayLiteratureContext(data.analysis.rag_context); } catch (e) { console.error('Error in displayLiteratureContext:', e); }
+        let showLiterature = false;
+        try {
+            showLiterature = displayLiteratureContext(data.analysis.rag_context);
+            if (literatureSection) {
+                if (showLiterature) {
+                    literatureSection.style.display = '';
+                    literatureSection.classList.add('show');
+                } else {
+                    literatureSection.classList.remove('show');
+                    literatureSection.style.display = 'none';
+                }
+            }
+        } catch (e) { console.error('Error in displayLiteratureContext:', e); }
+        updateReportSectionNumerals(showLiterature);
         try { displayReferences(data); } catch (e) { console.error('Error in displayReferences:', e); }
         
         
@@ -358,9 +376,23 @@ function displayResults(data) {
 function displayStoryHeader(data) {
     const tickerEl = document.getElementById('reportTicker');
     const nameEl = document.getElementById('companyName');
+    const priceEl = document.getElementById('reportPrice');
     const tsEl = document.getElementById('analysisTimestamp');
-    if (tickerEl) tickerEl.textContent = appState.lastTicker || data.company_data?.symbol || '—';
-    if (nameEl) nameEl.textContent = data.company_data?.name || '—';
+    const cd = data.company_data || {};
+    if (tickerEl) tickerEl.textContent = appState.lastTicker || cd.symbol || 'N/A';
+    if (nameEl) nameEl.textContent = cd.name || 'N/A';
+    if (priceEl) {
+        let price = '';
+        if (cd.current_price_display) {
+            const raw = String(cd.current_price_display).trim();
+            price = raw.startsWith('$') ? raw : `$${raw}`;
+        } else if (cd.current_price != null && cd.current_price !== '') {
+            const num = Number(cd.current_price);
+            if (!Number.isNaN(num)) price = `$${num.toFixed(2)}`;
+        }
+        priceEl.textContent = price;
+        priceEl.hidden = !price;
+    }
     if (tsEl) tsEl.textContent = formatTimestamp(data.generated_at);
 }
 
@@ -382,7 +414,7 @@ function formatStreetTargetRange(companyData) {
     if (!companyData) return '';
     const low = formatStreetPrice(companyData.target_low_price);
     const high = formatStreetPrice(companyData.target_high_price);
-    if (low && high) return `${low} – ${high}`;
+    if (low && high) return `${low} - ${high}`;
     return '';
 }
 
@@ -395,12 +427,10 @@ function displayRecommendation(payload) {
     try {
         // Get DOM elements
         const recommendationText = document.getElementById('recommendationText');
-        const recommendationRationale = document.getElementById('recommendationRationale');
         const priceTarget = document.getElementById('priceTarget');
         const recommendationBadge = document.querySelector('.recommendation-badge');
         
-        // Check if elements exist
-        if (!recommendationText || !recommendationRationale || !priceTarget || !recommendationBadge) {
+        if (!recommendationText || !priceTarget || !recommendationBadge) {
             throw new Error('Required DOM elements not found');
         }
         
@@ -417,8 +447,8 @@ function displayRecommendation(payload) {
         
         // Populate elements
         recommendationText.textContent = analysis.recommendation || 'N/A';
-        recommendationRationale.textContent = analysis.rationale || 'No rationale available';
         priceTarget.textContent = formatStreetTargetMean(companyData);
+        renderVerdictBlocks(analysis);
         const streetRec = document.getElementById('streetRecommendation');
         if (streetRec) {
             const label = companyData.recommendation_display
@@ -453,10 +483,71 @@ function displayRecommendation(payload) {
         
         // Show fallback content
         const recommendationText = document.getElementById('recommendationText');
-        const recommendationRationale = document.getElementById('recommendationRationale');
-        
+        const verdictBlocks = document.getElementById('verdictBlocks');
         if (recommendationText) recommendationText.textContent = 'Error';
-        if (recommendationRationale) recommendationRationale.textContent = 'Failed to load recommendation data. Please try again.';
+        if (verdictBlocks) verdictBlocks.innerHTML = '<p class="sw-empty">Failed to load recommendation data. Please try again.</p>';
+    }
+}
+
+function noEmDash(text) {
+    return String(text || '')
+        .replace(/\s*\u2014\s*/g, ', ')
+        .replace(/\u2014/g, ', ')
+        .replace(/,\s*,/g, ',');
+}
+
+function renderVerdictBlocks(analysis) {
+    const root = document.getElementById('verdictBlocks');
+    const legacy = document.getElementById('recommendationRationale');
+    if (!root) return;
+    root.innerHTML = '';
+
+    const summary = analysis.executive_summary;
+    if (Array.isArray(summary) && summary.length) {
+        const ul = document.createElement('ul');
+        ul.className = 'sw-verdict-summary';
+        summary.slice(0, 3).forEach((line) => {
+            const li = document.createElement('li');
+            li.textContent = noEmDash(line);
+            ul.appendChild(li);
+        });
+        root.appendChild(ul);
+    }
+
+    const blocks = [
+        ['Valuation', analysis.valuation_view],
+        ['Price action', analysis.price_action_view],
+        ['Macro', analysis.macro_view],
+        ['What would change the call', analysis.change_the_call],
+    ];
+    blocks.forEach(([title, body]) => {
+        if (!body || !String(body).trim()) return;
+        const section = document.createElement('div');
+        section.className = 'sw-verdict-block';
+        const h = document.createElement('h3');
+        h.textContent = title;
+        const p = document.createElement('p');
+        p.textContent = noEmDash(String(body).trim());
+        section.append(h, p);
+        root.appendChild(section);
+    });
+
+    if (analysis.literature_note && String(analysis.literature_note).trim()) {
+        const section = document.createElement('div');
+        section.className = 'sw-verdict-block';
+        const h = document.createElement('h3');
+        h.textContent = 'Books';
+        const p = document.createElement('p');
+        p.textContent = noEmDash(String(analysis.literature_note).trim());
+        section.append(h, p);
+        root.appendChild(section);
+    }
+
+    if (root.childElementCount === 0 && analysis.rationale && legacy) {
+        legacy.hidden = false;
+        legacy.textContent = noEmDash(analysis.rationale);
+    } else if (legacy) {
+        legacy.hidden = true;
     }
 }
 
@@ -482,7 +573,7 @@ function displayDetailedAnalysis(data) {
         if (data.analysis && data.analysis.key_factors && Array.isArray(data.analysis.key_factors)) {
             data.analysis.key_factors.forEach((factor, index) => {
                 const li = document.createElement('li');
-                li.textContent = factor;
+                li.textContent = noEmDash(factor);
                 li.style.animationDelay = `${index * 0.1}s`;
                 li.classList.add('fade-in-up');
                 keyFactorsList.appendChild(li);
@@ -495,7 +586,7 @@ function displayDetailedAnalysis(data) {
         if (data.analysis && data.analysis.risks && Array.isArray(data.analysis.risks)) {
             data.analysis.risks.forEach((risk, index) => {
                 const li = document.createElement('li');
-                li.textContent = risk;
+                li.textContent = noEmDash(risk);
                 li.style.animationDelay = `${index * 0.1}s`;
                 li.classList.add('fade-in-up');
                 riskFactorsList.appendChild(li);
@@ -513,12 +604,6 @@ function displayDetailedAnalysis(data) {
                 { label: 'Forward P/E', value: cd.forward_pe_display || cd.forward_pe || 'N/A' },
                 { label: 'Price to Book', value: cd.price_to_book_display || cd.price_to_book || 'N/A' },
                 { label: 'Dividend Yield', value: cd.dividend_yield_display || cd.dividend_yield || 'N/A' },
-                {
-                    label: 'Current Price',
-                    value: cd.current_price_display
-                        ? `$${cd.current_price_display}`
-                        : (cd.current_price ? `$${cd.current_price}` : 'N/A')
-                }
             ];
             
             fundamentals.forEach((fundamental, index) => {
@@ -617,6 +702,24 @@ function displayCompanyNews(ragContext) {
     });
 }
 
+function updateReportSectionNumerals(showLiterature) {
+    const root = document.getElementById('reportDocument');
+    if (!root) return;
+    const numerals = ['I', 'II', 'III', 'IV', 'V', 'VI'];
+    const chips = [];
+    root.querySelectorAll('.sw-section-num').forEach((chip) => {
+        const section = chip.closest('section');
+        if (!section || section.style.display === 'none') return;
+        if (section.classList.contains('literature-insights-section') && !showLiterature) {
+            return;
+        }
+        chips.push(chip);
+    });
+    chips.forEach((chip, idx) => {
+        chip.textContent = numerals[idx] || String(idx + 1);
+    });
+}
+
 function displayGlobalContext(ragContext) {
     const container = document.getElementById('globalNewsContainer');
     if (!container) return;
@@ -627,19 +730,20 @@ function displayGlobalContext(ragContext) {
         macroSourceEl.textContent = macroSourceLabel(ragContext.global_news_source);
     }
 
-    if (ragContext && ragContext.macro_brief) {
+    const articles = ragContext && ragContext.global_news ? ragContext.global_news : [];
+    if (ragContext && ragContext.macro_brief && articles.length) {
         const briefEl = document.createElement('p');
         briefEl.className = 'macro-brief';
-        briefEl.textContent = ragContext.macro_brief;
+        briefEl.textContent = noEmDash(ragContext.macro_brief);
         container.appendChild(briefEl);
     }
 
-  if (ragContext && ragContext.global_news && ragContext.global_news.length) {
-        ragContext.global_news.forEach((article) => {
+    if (articles.length) {
+        articles.forEach((article) => {
             container.appendChild(createGlobalNewsCard(article));
         });
-    } else if (!container.childElementCount) {
-        container.innerHTML = '<p class="sw-empty">No macro news available for this run.</p>';
+    } else {
+        container.innerHTML = '<p class="sw-empty">No relevant macro coverage.</p>';
     }
 }
 
@@ -675,6 +779,10 @@ function isJunkBookExcerpt(text) {
     const lower = sample.toLowerCase();
     const patterns = [
         /^\s*contents\b/i,
+        /\btable of contents\b/i,
+        /^\s*dedication\b/i,
+        /^\s*foreword\b/i,
+        /^\s*preface\b/i,
         /commentary on chapter/i,
         /copyright\s*©|©\s*\d{4}/i,
         /\ball rights reserved\b/i,
@@ -697,6 +805,10 @@ function isJunkBookExcerpt(text) {
 function displayLiteratureContext(ragContext) {
     const container = document.getElementById('literatureContainer');
     container.innerHTML = '';
+
+    if (ragContext && ragContext.literature_visible === false) {
+        return false;
+    }
     
     const raw = ragContext && Array.isArray(ragContext.sources) ? ragContext.sources : [];
     const sources = raw.filter(
@@ -712,9 +824,10 @@ function displayLiteratureContext(ragContext) {
         });
 
         container.appendChild(gridContainer);
-    } else {
-        container.innerHTML = '<p class="sw-empty text-center">No book excerpts matched this run. Try again in a moment if book search was warming up.</p>';
+        return true;
     }
+    container.innerHTML = '';
+    return false;
 }
 
 // Display References
@@ -761,7 +874,7 @@ function escapeHtml(text) {
         .replace(/"/g, '&quot;');
 }
 
-// Create Literature Card (DOM only — avoids broken inline onerror HTML)
+// Create Literature Card (DOM only; avoids broken inline onerror HTML)
 function createLiteratureCard(source, index) {
     const card = document.createElement('article');
     card.className = 'literature-feature-card';
@@ -851,16 +964,20 @@ function createAPAReference(source, index) {
     referenceItem.className = 'apa-reference-item';
     referenceItem.style.animationDelay = `${index * 0.1}s`;
     
-    // Format date for APA style (YYYY, Month DD)
-    const publishDate = source.published_at ? new Date(source.published_at) : new Date();
-    const formattedDate = publishDate.toLocaleDateString('en-US', { 
-        year: 'numeric', 
-        month: 'long', 
-        day: 'numeric' 
-    });
-    
-    // Create APA style citation
-    const citation = `${source.source || 'Unknown Source'}. (${formattedDate}). ${source.title}. Retrieved from <a href="${source.url}" target="_blank" class="reference-link">${source.url}</a>`;
+    let datePart = 'n.d.';
+    if (source.published_at) {
+        const publishDate = new Date(source.published_at);
+        if (!Number.isNaN(publishDate.getTime())) {
+            datePart = publishDate.toLocaleDateString('en-US', {
+                year: 'numeric',
+                month: 'long',
+                day: 'numeric',
+                timeZone: 'UTC',
+            });
+        }
+    }
+
+    const citation = `${source.source || 'Unknown Source'}. (${datePart}). ${source.title}. Retrieved from <a href="${source.url}" target="_blank" class="reference-link">${source.url}</a>`;
     
     referenceItem.innerHTML = `
         <div class="apa-citation">
@@ -1073,7 +1190,7 @@ function friendlyAnalysisError(error) {
         return 'The analysis request failed. Check your connection and try again. If this persists, the server or RAG API may be down.';
     }
     if (raw.toLowerCase().includes('timeout') || raw.includes('504')) {
-        return 'The request timed out—often a cold start on book search. Wait a moment and run the report again.';
+        return 'The request timed out, often because book search was cold. Wait a moment and run the report again.';
     }
     if (raw.length > 0 && raw.length < 200 && !raw.startsWith('Failed to fetch')) {
         return raw;
@@ -1089,6 +1206,7 @@ function showDeskError(message, { exitResults = false } = {}) {
     if (exitResults) {
         if (loadingState) loadingState.style.display = 'none';
         if (resultsSection) resultsSection.style.display = 'none';
+        setReportChromeActive(false);
     }
 
     if (errorEl) {
@@ -1138,21 +1256,29 @@ function showNotification(message, type = 'info') {
 
 function formatTimestamp(timestamp) {
     const date = new Date(timestamp);
+    if (Number.isNaN(date.getTime())) return 'N/A';
     return date.toLocaleString('en-US', {
         year: 'numeric',
         month: 'short',
         day: 'numeric',
         hour: '2-digit',
-        minute: '2-digit'
+        minute: '2-digit',
+        timeZoneName: 'short',
     });
 }
 
 function formatDate(dateString) {
-    const date = new Date(dateString);
+    if (!dateString) return 'Date not listed';
+    const raw = String(dateString).trim();
+    const date = /^\d{4}-\d{2}-\d{2}$/.test(raw)
+        ? new Date(`${raw}T12:00:00Z`)
+        : new Date(raw);
+    if (Number.isNaN(date.getTime())) return 'Date not listed';
     return date.toLocaleDateString('en-US', {
         month: 'short',
         day: 'numeric',
-        year: 'numeric'
+        year: 'numeric',
+        timeZone: 'UTC',
     });
 }
 
