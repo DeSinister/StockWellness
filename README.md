@@ -1,6 +1,6 @@
 # StockWellness
 
-Flask app: one ticker → scrollable equity brief (Yahoo fundamentals, Finnhub + Tavily news, AWS book RAG, Claude **BUY / HOLD / SELL**). Educational only, not financial advice.
+Flask app: one ticker → scrollable equity brief (Yahoo fundamentals, Finnhub + Tavily news, AWS book RAG, Claude **BUY / HOLD / SELL**). Educational only — not financial advice.
 
 ## Run locally
 
@@ -26,6 +26,8 @@ Open `http://127.0.0.1:5055/` or `/?ticker=MSFT`.
 | `FINNHUB_API_KEY` | Company news |
 | `TAVILY_API_KEY` | Macro brief + articles |
 | `NEW_NEWS_API_KEY` or `NEWS_API_KEY` | NewsData.io fallback |
+| `NEWS_SKIP_NEWSDATA` | Set `1` to skip NewsData (uses cached/stub macro; use when rate-limited) |
+| `NEWSDATA_COOLDOWN_HOURS` | After a rate limit, local cache skips NewsData for this many hours (default 48) |
 | `STOCKWELLNESS_SEMANTIC_API_URL` | Optional book RAG API Gateway override |
 | `SECRET_KEY` | Flask secret (required in production) |
 

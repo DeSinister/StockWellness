@@ -26,9 +26,10 @@
             <header class="sw-about-mast" id="about-purpose">
                 <h1 class="sw-about-title">One pipeline, one sourced brief</h1>
                 <p class="sw-about-lead">
-                    Enter a ticker on Home and get a scrollable equity memo, not a chat. Yahoo fundamentals and price history,
-                    Finnhub company news, Tavily macro context, semantic excerpts from six investing books, and a Claude
-                    BUY/HOLD/SELL thesis with section labels for live data vs model synthesis; news headlines are listed in the source list at the end of the report, and the verdict is not inline-cited.
+                    Enter a ticker on Home and get a scrollable equity memo, not a chat. The server builds a numbered evidence catalog
+                    (Yahoo fundamentals, share price and upside to the Street target, compressed multi-year trend stats, Finnhub earnings surprises,
+                    dated headlines), writes a research memo, runs at most two book searches tied to memo observations, then a second Claude call for
+                    BUY/HOLD/SELL. Bull and bear bullets carry source chips; a checker drops claims with missing or mismatched citations.
                 </p>
                 <p class="sw-about-lead sw-about-lead--note">
                     Educational research only. Not financial advice or a brokerage.
@@ -45,8 +46,10 @@
             <section class="sw-about-block" id="about-report">
                 <h2 class="sw-about-h2">What lands on the report</h2>
                 <p class="sw-about-muted">
-                    Sections I through II always appear; III and IV add news; V (books) only when search finds relevant excerpts; VI lists cited headlines.
-                    First request for a ticker can take up to about 90 seconds; repeat views may load from cache for about an hour (shorter when books were empty).
+                    The valuation snapshot and share price appear at the top of the report body, then the recommendation block and fundamentals.
+                    Sections III–IV add dated news; V (books) only when semantic search returns relevant excerpts; VI lists headline URLs.
+                    First request can take up to about 90 seconds. Successful runs cache for about an hour (shorter when no book excerpts matched).
+                    If a news API is rate-limited, the pipeline may reuse a prior headline bundle or a small offline stub so the brief still completes.
                 </p>
 
                 <div class="sw-about-table-wrap" role="region" aria-label="Report sections I through VI">
@@ -60,14 +63,19 @@
                         </thead>
                         <tbody>
                             <tr>
+                                <th scope="row">Top</th>
+                                <td>Valuation snapshot (Yahoo) and live share price in the masthead</td>
+                                <td>Yahoo Finance</td>
+                            </tr>
+                            <tr>
                                 <th scope="row">I</th>
-                                <td>Recommendation, thesis, key drivers and risks; Street consensus shown separately from the AI call</td>
+                                <td>BUY/HOLD/SELL, thesis blocks, cited claims with source chips, Street consensus and targets separate from the AI call</td>
                                 <td>Claude + Yahoo targets</td>
                             </tr>
                             <tr>
                                 <th scope="row">II</th>
-                                <td>Fundamentals snapshot and six-month Plotly price chart</td>
-                                <td>Yahoo Finance</td>
+                                <td>Bull case and bear case (cited), trend and growth metrics, six-month Plotly chart</td>
+                                <td>Claude + computed trends</td>
                             </tr>
                             <tr>
                                 <th scope="row">III</th>
@@ -81,7 +89,7 @@
                             </tr>
                             <tr>
                                 <th scope="row">V</th>
-                                <td>Passages from the six-book corpus, ranked by similarity to current news themes</td>
+                                <td>Passages from the six-book corpus when search matches memo observations (section hidden when none qualify)</td>
                                 <td>Lambda semantic search</td>
                             </tr>
                             <tr>
@@ -102,53 +110,51 @@
                     <a href="{{ url_for('index', ticker='MSFT') }}">MSFT run</a>.
                 </p>
 
-                <ol class="sw-about-flow" aria-label="End-to-end request path">
+                <ol class="sw-about-steps" aria-label="End-to-end request path">
                     <li>
-                        <span class="sw-about-flow-src">Ingress</span>
-                        <span class="sw-about-flow-desc">Ticker validated against Yahoo; cache checked by ticker, date, and schema.</span>
+                        <strong>Ingress</strong>
+                        <span>Validate ticker on Yahoo; return cached brief when ticker, date, and schema match.</span>
                     </li>
                     <li>
-                        <span class="sw-about-flow-src">Market</span>
-                        <span class="sw-about-flow-desc">Company facts, Street targets, six months of OHLC. Feeds section II and the chart.</span>
+                        <strong>Market data</strong>
+                        <span>Fundamentals, Street targets, five years for trend stats, six months for the chart. Only compressed stats go to the model.</span>
                     </li>
                     <li>
-                        <span class="sw-about-flow-src">News</span>
-                        <span class="sw-about-flow-desc">Finnhub issuer headlines plus Tavily macro (NewsData fallback), recent and dated only.</span>
+                        <strong>News</strong>
+                        <span>Finnhub company headlines and Tavily macro (NewsData fallback), filtered by recency.</span>
                     </li>
                     <li>
-                        <span class="sw-about-flow-src">Themes</span>
-                        <span class="sw-about-flow-desc">Claude reads the news bundle and names investment themes that steer book retrieval.</span>
+                        <strong>Evidence pack</strong>
+                        <span>Numbered catalog: price, upside, valuation, growth, trend, earnings surprises, peers, and headline IDs.</span>
                     </li>
                     <li>
-                        <span class="sw-about-flow-src">Books</span>
-                        <span class="sw-about-flow-desc">Lambda returns candidates; front matter, TOC chains, and low-quality chunks are dropped and reranked. Section V hides when nothing relevant remains.</span>
+                        <strong>Research memo</strong>
+                        <span>First Claude call cites evidence only (no BUY/HOLD/SELL). Optional issuer Tavily search on guidance or buyback gaps.</span>
                     </li>
                     <li>
-                        <span class="sw-about-flow-src">Verdict</span>
-                        <span class="sw-about-flow-desc">Claude writes BUY/HOLD/SELL, rationale, factors, and risks on Home; cited headlines appear in the source list.</span>
+                        <strong>Book match</strong>
+                        <span>Up to two Lambda queries from memo observations. Section V appears only when excerpts survive filters.</span>
+                    </li>
+                    <li>
+                        <strong>Verdict</strong>
+                        <span>Second Claude call with cited drivers and risks. Checker drops bad IDs and mismatched figures; telemetry tracks cost and book match rate.</span>
                     </li>
                 </ol>
 
-                <ul class="sw-about-timeline">
-                    <li class="sw-about-timeline-item">
-                        <p class="sw-about-timeline-kicker">Parallel I/O</p>
-                        <p class="sw-about-timeline-text">
-                            Yahoo and the news bundle run together so the UI is not waiting on headlines after quotes finish.
-                        </p>
-                    </li>
-                    <li class="sw-about-timeline-item">
-                        <p class="sw-about-timeline-kicker">Cold start</p>
-                        <p class="sw-about-timeline-text">
-                            The first book-search call on AWS can take 30-90 seconds; loading copy on Home states that explicitly.
-                        </p>
-                    </li>
-                    <li class="sw-about-timeline-item">
-                        <p class="sw-about-timeline-kicker">Cache policy</p>
-                        <p class="sw-about-timeline-text">
-                            Reports cache after every successful run (about an hour with book excerpts, roughly twenty minutes without).
-                        </p>
-                    </li>
-                </ul>
+                <div class="sw-about-ops-grid" aria-label="Operational notes">
+                    <div class="sw-about-ops-card">
+                        <p class="sw-about-ops-kicker">Parallel I/O</p>
+                        <p class="sw-about-ops-text">Quotes and the news bundle fetch together so the server does less waiting.</p>
+                    </div>
+                    <div class="sw-about-ops-card">
+                        <p class="sw-about-ops-kicker">Cold start</p>
+                        <p class="sw-about-ops-text">First AWS book search can take 30–90 seconds; Home loading copy reflects that.</p>
+                    </div>
+                    <div class="sw-about-ops-card">
+                        <p class="sw-about-ops-kicker">Cache</p>
+                        <p class="sw-about-ops-text">About an hour when books matched; shorter when the corpus returned nothing useful.</p>
+                    </div>
+                </div>
             </section>
         </article>
 
@@ -162,7 +168,7 @@
                         <tr><th scope="row">Company news</th><td>Finnhub</td></tr>
                         <tr><th scope="row">Macro news</th><td>Tavily (three-week dated window), NewsData.io fallback</td></tr>
                         <tr><th scope="row">Book excerpts</th><td>AWS Lambda + API Gateway, <code>all-mpnet-base-v2</code> on S3 corpus</td></tr>
-                        <tr><th scope="row">Synthesis</th><td>Anthropic Claude (themes + verdict JSON)</td></tr>
+                        <tr><th scope="row">Synthesis</th><td>Anthropic Claude: research memo JSON, then verdict JSON (two uncached calls per run)</td></tr>
                         <tr><th scope="row">Deploy</th><td>Render + Gunicorn</td></tr>
                     </tbody>
                 </table>

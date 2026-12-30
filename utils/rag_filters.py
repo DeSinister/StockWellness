@@ -124,6 +124,11 @@ def _substantive_score(text: str) -> float:
     return max(0.0, min(1.0, score))
 
 
+def substantive_chunk_score(text: str) -> float:
+    """Public helper for eval: investable prose vs front matter (0–1)."""
+    return _substantive_score(text or "")
+
+
 def filter_rag_results(
     results: List[Dict[str, Any]], *, limit: int = 3, min_similarity: float = 0.34
 ) -> List[Dict[str, Any]]:

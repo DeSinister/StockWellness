@@ -1,9 +1,13 @@
 import anthropic
 import os
 import logging
-from typing import List, Dict, Any
+from typing import TYPE_CHECKING, Any, Dict, List, Optional
 
-from .claude_model import claude_messages_create, extract_message_text
+if TYPE_CHECKING:
+    from .trace_recorder import TraceRecorder
+
+from .claude_model import CLAUDE_MODEL, claude_messages_create, extract_message_text
+from .prompt_roles import MACRO_DESK_STRATEGIST, THEME_RETRIEVAL_ANALYST
 
 logging.basicConfig(level=logging.INFO)
 logger = logging.getLogger(__name__)
@@ -26,6 +30,7 @@ class NewsSummarizer:
         global_articles: List[Dict[str, Any]],
         company_articles: List[Dict[str, Any]] = None,
         macro_brief: str = "",
+        recorder: Optional["TraceRecorder"] = None,
     ) -> str:
         """Derive investment-literature search themes from global + company news."""
         company_articles = company_articles or []
@@ -47,7 +52,9 @@ class NewsSummarizer:
                 news_context += f"{i}. {article['title']}\n   {article.get('description', '')}\n"
             news_context += "\n"
 
-        return self._summarize_from_context(news_context, combined)
+        return self._summarize_from_context(
+            news_context, combined, recorder=recorder, step_id="llm.theme_extraction"
+        )
 
     def summarize_market_impact(self, news_articles: List[Dict[str, Any]]) -> str:
         """Summarize how global news affects stock markets in generic terms."""
@@ -59,35 +66,49 @@ class NewsSummarizer:
             news_context += f"   {article['description']}\n\n"
         return self._summarize_from_context(news_context, news_articles)
 
-    def _summarize_from_context(self, news_context: str, articles_for_fallback: List[Dict[str, Any]]) -> str:
+    def _summarize_from_context(
+        self,
+        news_context: str,
+        articles_for_fallback: List[Dict[str, Any]],
+        *,
+        recorder: Optional["TraceRecorder"] = None,
+        step_id: str = "llm.theme_extraction",
+    ) -> str:
         
         if not self.client:
             return self._get_fallback_summary(articles_for_fallback)
 
         try:
             prompt = f"""
-Analyze the following news (global macro and company-specific when present) and identify investment themes.
-Focus on patterns useful for equity analysis and for searching classic investment literature.
+TASK: Derive investment themes for semantic book search from the headlines below.
 
+HEADLINES
 {news_context}
 
-Provide a concise analysis in 2-3 sentences about:
-1. Market conditions suggested (volatility, rates, geopolitical risk, sector themes)
-2. Investment principles that apply (margin of safety, diversification, quality, etc.)
-3. Factors relevant to the company and broader market
-
-Return ONLY key investment themes as a short summary suitable for semantic book search.
+OUTPUT
+- 2–3 sentences covering market regime, applicable investment principles, and issuer-relevant factors.
+- Return only the thematic summary (no bullet labels, no recommendation).
 """
             
             response = claude_messages_create(
                 self.client,
                 max_tokens=512,
-                system="You are a financial analyst who identifies general investment themes from current events.",
+                system=THEME_RETRIEVAL_ANALYST,
                 messages=[{"role": "user", "content": prompt}],
                 effort="low",
             )
 
             summary = extract_message_text(response).strip()
+            if recorder is not None:
+                recorder.record(
+                    step_id,
+                    kind="llm",
+                    input_data={
+                        "model": CLAUDE_MODEL,
+                        "news_context_preview": news_context[:1200],
+                    },
+                    output_data={"text": summary},
+                )
             if not summary:
                 return self._get_fallback_summary(articles_for_fallback)
 
@@ -115,7 +136,10 @@ Return ONLY key investment themes as a short summary suitable for semantic book 
         return f"{trimmed}." if trimmed else text[:max_len].strip() + "."
 
     def synthesize_macro_display_brief(
-        self, global_articles: List[Dict[str, Any]], tavily_answer: str = ""
+        self,
+        global_articles: List[Dict[str, Any]],
+        tavily_answer: str = "",
+        recorder: Optional["TraceRecorder"] = None,
     ) -> str:
         """Coherent macro paragraph for Section IV (not book-search keywords)."""
         if not global_articles:
@@ -131,30 +155,36 @@ Return ONLY key investment themes as a short summary suitable for semantic book 
             lines.append(f"{i}. [{pub}] {title}: {desc}")
         context = "\n".join(lines)
         prompt = f"""
-Write 2-4 complete sentences summarizing the macro backdrop for this equity.
-These headlines are already filtered for US rates, inflation, broad US markets, or the issuer sector.
-Use only what they support. Do not add foreign-index stories, geopolitical history, or themes absent from the list.
-If the list is thin, keep the summary short and neutral rather than padding.
-End on a finished sentence. Do not use bullet points, semicolon chains, or em dashes.
+TASK: Write the macro desk note for Section IV of an equity brief.
 
-Headlines:
+FILTERED HEADLINES
 {context}
 
-Optional Tavily digest (may be partial; rewrite cleanly, same relevance rules):
+OPTIONAL TAVILY DIGEST (rewrite; same relevance rules)
 {tavily_answer or "(none)"}
 """
         try:
             response = claude_messages_create(
                 self.client,
                 max_tokens=640,
-                system=(
-                    "You write clear investor-facing macro summaries from pre-filtered headlines only."
-                ),
+                system=MACRO_DESK_STRATEGIST,
                 messages=[{"role": "user", "content": prompt}],
                 effort="low",
             )
             text = extract_message_text(response).strip()
-            return self._finish_prose(text or tavily_answer or "")
+            finished = self._finish_prose(text or tavily_answer or "")
+            if recorder is not None:
+                recorder.record(
+                    "llm.macro_brief",
+                    kind="llm",
+                    input_data={
+                        "model": CLAUDE_MODEL,
+                        "headline_context": context[:1600],
+                        "tavily_digest_preview": (tavily_answer or "")[:400],
+                    },
+                    output_data={"text": finished},
+                )
+            return finished
         except Exception as exc:
             logger.error("Macro display brief failed: %s", exc)
             return self._finish_prose(tavily_answer or "")

@@ -11,8 +11,8 @@ const appState = {
     loadingSteps: [
         'Fetching market data and price history…',
         'Loading company news (Finnhub) and macro context (Tavily)…',
-        'Searching classic investing books…',
-        'Synthesizing recommendation…'
+        'Building evidence pack and research memo…',
+        'Matching books and synthesizing verdict…'
     ],
     currentStep: 0,
     currentNewsIndex: 0, // For news carousel
@@ -389,6 +389,8 @@ function displayStoryHeader(data) {
         } else if (cd.current_price != null && cd.current_price !== '') {
             const num = Number(cd.current_price);
             if (!Number.isNaN(num)) price = `$${num.toFixed(2)}`;
+        } else if (data.evidence_snapshot && data.evidence_snapshot.spot_price != null) {
+            price = `$${Number(data.evidence_snapshot.spot_price).toFixed(2)}`;
         }
         priceEl.textContent = price;
         priceEl.hidden = !price;
@@ -496,6 +498,54 @@ function noEmDash(text) {
         .replace(/,\s*,/g, ',');
 }
 
+const EVIDENCE_CHIP_LABELS = {
+    'yahoo.revenue_yoy': 'Yahoo · revenue YoY',
+    'yahoo.eps_yoy': 'Yahoo · EPS YoY',
+    'yahoo.peg': 'Yahoo · PEG',
+    'yahoo.peg_context': 'Yahoo · PEG growth basis',
+    'yahoo.current_price': 'Yahoo · share price',
+    'yahoo.target_upside_pct': 'Yahoo · upside to target',
+    'yahoo.target_mean': 'Yahoo · Street target',
+    'yahoo.trailing_pe': 'Yahoo · trailing P/E',
+    'yahoo.forward_pe': 'Yahoo · forward P/E',
+    'trend.summary': 'Computed · price trend',
+    'trend.ma_cross': 'Computed · MA cross',
+    'trend.alignment': 'Computed · trend alignment',
+    'trend.rsi': 'Computed · RSI',
+};
+
+function humanizeTrendToken(kind, value) {
+    if (value == null || value === '') return 'N/A';
+    const s = String(value);
+    if (kind === 'ma_cross') {
+        return ({
+            golden_cross: '50-day above 200-day (golden cross)',
+            death_cross: '50-day below 200-day (death cross)',
+            neither: 'No clear 50/200 cross',
+        })[s] || s.replace(/_/g, ' ');
+    }
+    if (kind === 'alignment') {
+        return ({
+            short_vs_long_divergence: 'Short vs long trend diverge',
+            aligned_up: 'Horizons aligned up',
+            aligned_down: 'Horizons aligned down',
+            mixed: 'Mixed horizon signals',
+        })[s] || s.replace(/_/g, ' ');
+    }
+    return s;
+}
+
+function formatEvidenceChips(ids) {
+    return (ids || []).map((id) => {
+        if (EVIDENCE_CHIP_LABELS[id]) return EVIDENCE_CHIP_LABELS[id];
+        if (id.startsWith('news.company.')) return `Finnhub headline ${id.split('.').pop()}`;
+        if (id.startsWith('news.macro.')) return `Macro headline ${id.split('.').pop()}`;
+        if (id.startsWith('finnhub.')) return 'Finnhub · earnings';
+        if (id.startsWith('book.')) return 'Book excerpt';
+        return id.replace(/_/g, ' ');
+    });
+}
+
 function renderVerdictBlocks(analysis) {
     const root = document.getElementById('verdictBlocks');
     const legacy = document.getElementById('recommendationRationale');
@@ -543,6 +593,27 @@ function renderVerdictBlocks(analysis) {
         root.appendChild(section);
     }
 
+    const thesisClaims = (analysis.claims || []).filter((c) => c.text && c.evidence_ids && c.evidence_ids.length);
+    if (thesisClaims.length) {
+        const section = document.createElement('div');
+        section.className = 'sw-verdict-block';
+        const h = document.createElement('h3');
+        h.textContent = 'Cited thesis claims';
+        const ul = document.createElement('ul');
+        ul.className = 'sw-verdict-summary';
+        thesisClaims.slice(0, 6).forEach((c) => {
+            const li = document.createElement('li');
+            li.textContent = noEmDash(c.text);
+            const chip = document.createElement('span');
+            chip.className = 'sw-evidence-chip';
+            chip.textContent = formatEvidenceChips(c.evidence_ids).join(' · ');
+            li.appendChild(chip);
+            ul.appendChild(li);
+        });
+        section.append(h, ul);
+        root.appendChild(section);
+    }
+
     if (root.childElementCount === 0 && analysis.rationale && legacy) {
         legacy.hidden = false;
         legacy.textContent = noEmDash(analysis.rationale);
@@ -569,27 +640,45 @@ function displayDetailedAnalysis(data) {
         riskFactorsList.innerHTML = '';
         fundamentalsGrid.innerHTML = '';
         
-        // Populate key factors
-        if (data.analysis && data.analysis.key_factors && Array.isArray(data.analysis.key_factors)) {
+        const claims = (data.analysis && data.analysis.claims) || [];
+        const driverClaims = claims.filter((c) => c.role === 'driver');
+        const riskClaims = claims.filter((c) => c.role === 'risk');
+
+        function appendClaimLine(listEl, text, evidenceIds, index) {
+            const li = document.createElement('li');
+            const span = document.createElement('span');
+            span.textContent = noEmDash(text);
+            li.appendChild(span);
+            if (evidenceIds && evidenceIds.length) {
+                const chip = document.createElement('span');
+                chip.className = 'sw-evidence-chip';
+                chip.textContent = formatEvidenceChips(evidenceIds).join(' · ');
+                li.appendChild(chip);
+            }
+            li.style.animationDelay = `${index * 0.1}s`;
+            li.classList.add('fade-in-up');
+            listEl.appendChild(li);
+        }
+
+        if (driverClaims.length) {
+            driverClaims.forEach((c, index) => {
+                appendClaimLine(keyFactorsList, c.text, c.evidence_ids, index);
+            });
+        } else if (data.analysis && data.analysis.key_factors && Array.isArray(data.analysis.key_factors)) {
             data.analysis.key_factors.forEach((factor, index) => {
-                const li = document.createElement('li');
-                li.textContent = noEmDash(factor);
-                li.style.animationDelay = `${index * 0.1}s`;
-                li.classList.add('fade-in-up');
-                keyFactorsList.appendChild(li);
+                appendClaimLine(keyFactorsList, factor, [], index);
             });
         } else {
             keyFactorsList.innerHTML = '<li>No key factors data available</li>';
         }
-        
-        // Populate risk factors
-        if (data.analysis && data.analysis.risks && Array.isArray(data.analysis.risks)) {
+
+        if (riskClaims.length) {
+            riskClaims.forEach((c, index) => {
+                appendClaimLine(riskFactorsList, c.text, c.evidence_ids, index);
+            });
+        } else if (data.analysis && data.analysis.risks && Array.isArray(data.analysis.risks)) {
             data.analysis.risks.forEach((risk, index) => {
-                const li = document.createElement('li');
-                li.textContent = noEmDash(risk);
-                li.style.animationDelay = `${index * 0.1}s`;
-                li.classList.add('fade-in-up');
-                riskFactorsList.appendChild(li);
+                appendClaimLine(riskFactorsList, risk, [], index);
             });
         } else {
             riskFactorsList.innerHTML = '<li>No risk factors data available</li>';
@@ -618,6 +707,42 @@ function displayDetailedAnalysis(data) {
             });
         } else {
             fundamentalsGrid.innerHTML = '<div class="text-center">No company data available</div>';
+        }
+
+        const evidenceGrid = document.getElementById('evidenceGrid');
+        if (evidenceGrid) {
+            evidenceGrid.innerHTML = '';
+            const snap = data.evidence_snapshot || {};
+            const trend = snap.trend || {};
+            const stmt = snap.statement_trends || {};
+            const snapExtra = data.evidence_snapshot || {};
+            const evidenceRows = [
+                { label: 'Share price', value: snapExtra.spot_price != null ? `$${snapExtra.spot_price}` : 'N/A' },
+                {
+                    label: 'Upside to Street target',
+                    value: snapExtra.target_upside_pct != null ? `${snapExtra.target_upside_pct}%` : 'N/A',
+                },
+                { label: 'Revenue YoY', value: stmt.revenue_yoy_pct != null ? `${stmt.revenue_yoy_pct}%` : 'N/A' },
+                { label: 'EPS YoY (statements)', value: stmt.eps_yoy_pct != null ? `${stmt.eps_yoy_pct}%` : 'N/A' },
+                { label: 'Margin trend', value: stmt.margin_direction || 'N/A' },
+                { label: 'RSI (14)', value: trend.rsi_14 != null ? `${trend.rsi_14} (${trend.rsi_label || ''})` : 'N/A' },
+                { label: 'MA cross', value: humanizeTrendToken('ma_cross', trend.ma_cross) },
+                { label: '1Y return', value: trend.ret_1y_pct != null ? `${trend.ret_1y_pct}%` : 'N/A' },
+                { label: 'Trend alignment', value: humanizeTrendToken('alignment', trend.alignment) },
+            ];
+            if (snapExtra.peg_context) {
+                evidenceRows.push({ label: 'PEG context', value: snapExtra.peg_context });
+            }
+            evidenceRows.forEach((row, index) => {
+                const item = document.createElement('div');
+                item.className = 'fundamental-item';
+                item.innerHTML = `
+                    <div class="fundamental-value">${escapeHtml(String(row.value))}</div>
+                    <div class="fundamental-label">${escapeHtml(row.label)}</div>
+                `;
+                item.style.animationDelay = `${index * 0.05}s`;
+                evidenceGrid.appendChild(item);
+            });
         }
         
         console.log('Detailed analysis display completed successfully');
@@ -838,7 +963,8 @@ function displayReferences(data) {
     const ragContext = data.analysis && data.analysis.rag_context ? data.analysis.rag_context : {};
     const combined = [
         ...(ragContext.company_news || []),
-        ...(ragContext.global_news || [])
+        ...(ragContext.global_news || []),
+        ...(ragContext.issuer_web_hits || []),
     ];
     const seen = new Set();
     const allSources = [];

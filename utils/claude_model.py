@@ -11,14 +11,23 @@ class AnalysisUnavailableError(Exception):
 CLAUDE_MODEL = os.getenv("ANTHROPIC_MODEL", "claude-sonnet-5-6")
 
 
-def claude_messages_create(client, *, max_tokens: int, messages, system: str | None = None, effort: str = "medium"):
+def claude_messages_create(
+    client,
+    *,
+    max_tokens: int,
+    messages,
+    system: str | None = None,
+    effort: str = "medium",
+    use_thinking: bool = True,
+):
     kwargs = {
         "model": CLAUDE_MODEL,
         "max_tokens": max_tokens,
         "messages": messages,
-        "thinking": {"type": "adaptive"},
         "output_config": {"effort": effort},
     }
+    if use_thinking:
+        kwargs["thinking"] = {"type": "adaptive"}
     if system:
         kwargs["system"] = system
     return client.messages.create(**kwargs)

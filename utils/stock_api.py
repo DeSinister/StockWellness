@@ -219,7 +219,41 @@ class StockAPI:
             ticker,
         )
         return price_data
-    
+
+    def get_peer_snapshot(self, peer_tickers: list) -> list:
+        """Light peer multiples for relative valuation (max 3)."""
+        snapshots = []
+        for sym in (peer_tickers or [])[:3]:
+            sym = str(sym).upper().strip()
+            if not sym:
+                continue
+            try:
+                info = yf.Ticker(sym).info or {}
+                pe = info.get("trailingPE")
+                fwd = info.get("forwardPE")
+                rev_g = info.get("revenueGrowth")
+                if rev_g is not None:
+                    try:
+                        rev_g = round(float(rev_g) * 100, 2)
+                    except (TypeError, ValueError):
+                        rev_g = None
+                snapshots.append(
+                    {
+                        "symbol": sym,
+                        "trailing_pe": _finite_float(pe),
+                        "forward_pe": _finite_float(fwd),
+                        "revenue_growth_pct": rev_g,
+                        "summary": (
+                            f"trailing P/E {pe}, forward P/E {fwd}"
+                            if pe or fwd
+                            else f"{sym} (limited fundamentals)"
+                        ),
+                    }
+                )
+            except Exception as err:
+                logger.debug("Peer snapshot skip %s: %s", sym, err)
+        return snapshots
+
     def validate_ticker(self, ticker):
         """Validate if the ticker symbol exists"""
         ticker = normalize_ticker(ticker)

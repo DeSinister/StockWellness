@@ -12,6 +12,8 @@ TAVILY_API_KEY=tvly-your_tavily_api_key_here
 NEW_NEWS_API_KEY=your_newsdata_api_key_here
 # Legacy alias (optional):
 NEWS_API_KEY=your_newsdata_api_key_here
+NEWS_SKIP_NEWSDATA=0
+NEWSDATA_COOLDOWN_HOURS=48
 
 # Book RAG API Gateway (optional override)
 # STOCKWELLNESS_SEMANTIC_API_URL=https://ni0jvfqned.execute-api.us-east-2.amazonaws.com/default/stockwellness-semantic-search-v2

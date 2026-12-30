@@ -236,7 +236,7 @@ def macro_relevance_score(article: Dict[str, Any], sector: str = "N/A") -> int:
 
 
 def filter_macro_relevance(
-    articles: List[Dict[str, Any]], *, sector: str = "N/A", limit: int | None = None
+    articles: List[Dict[str, Any]], *, sector: str = "N/A", limit: int = 2
 ) -> List[Dict[str, Any]]:
     scored: List[tuple[int, Dict[str, Any]]] = []
     for item in articles or []:
@@ -248,16 +248,13 @@ def filter_macro_relevance(
         key=lambda pair: (pair[0], pair[1].get("published_at") or ""),
         reverse=True,
     )
-    picked = [item for _, item in scored]
-    if limit is not None:
-        return picked[:limit]
-    return picked
+    return [item for _, item in scored[:limit]]
 
 
 def prepare_macro_display(
-    articles: List[Dict[str, Any]], *, sector: str = "N/A", limit: int | None = None
+    articles: List[Dict[str, Any]], *, sector: str = "N/A", limit: int = 2
 ) -> List[Dict[str, Any]]:
-    """Recency-qualified articles → dedupe → keep every relevance-qualified item."""
+    """Recency-qualified articles → dedupe → US/sector relevance cap."""
     deduped = dedupe_macro_headlines(articles)
     return filter_macro_relevance(deduped, sector=sector, limit=limit)
 

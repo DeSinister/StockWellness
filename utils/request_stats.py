@@ -48,6 +48,52 @@ def get_request_stats() -> dict:
         return dict(_read())
 
 
+def merge_cost_aggregate(trace: dict) -> None:
+    with _LOCK:
+        data = _read()
+        agg = data.setdefault(
+            "cost_aggregates",
+            {
+                "uncached_runs": 0,
+                "total_input_tokens": 0,
+                "total_output_tokens": 0,
+                "issuer_search_triggers": 0,
+                "lambda_calls": 0,
+                "median_citation_coverage": None,
+                "_coverage_sum": 0.0,
+                "book_rag_attempts": 0,
+                "book_rag_with_match": 0,
+            },
+        )
+        if trace.get("cache_hit"):
+            _write(data)
+            return
+        agg["uncached_runs"] = int(agg.get("uncached_runs", 0)) + 1
+        agg["total_input_tokens"] = int(agg.get("total_input_tokens", 0)) + int(
+            trace.get("input_tokens") or 0
+        )
+        agg["total_output_tokens"] = int(agg.get("total_output_tokens", 0)) + int(
+            trace.get("output_tokens") or 0
+        )
+        if trace.get("issuer_search_triggered"):
+            agg["issuer_search_triggers"] = int(agg.get("issuer_search_triggers", 0)) + 1
+        agg["lambda_calls"] = int(agg.get("lambda_calls", 0)) + int(
+            trace.get("lambda_calls") or 0
+        )
+        cov = trace.get("citation_coverage")
+        if cov is not None:
+            agg["_coverage_sum"] = float(agg.get("_coverage_sum", 0.0)) + float(cov)
+            runs = agg["uncached_runs"] or 1
+            agg["median_citation_coverage"] = round(
+                float(agg["_coverage_sum"]) / runs, 3
+            )
+        if trace.get("book_rag_attempted"):
+            agg["book_rag_attempts"] = int(agg.get("book_rag_attempts", 0)) + 1
+            if trace.get("book_rag_matched"):
+                agg["book_rag_with_match"] = int(agg.get("book_rag_with_match", 0)) + 1
+        _write(data)
+
+
 def increment_analyze_fulfilled() -> int:
     with _LOCK:
         data = _read()

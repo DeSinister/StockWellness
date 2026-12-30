@@ -15,13 +15,22 @@ from utils.llm_client_lambda_api import LambdaAPILLMClient as LLMClient
 from utils.claude_model import AnalysisUnavailableError
 from utils.ticker import is_valid_ticker_symbol, normalize_ticker
 from utils.json_safe import sanitize_for_json
+from utils.evidence_pack import build_evidence_pack
+from utils.cost_trace import CostTrace, record_aggregate_cost
 
 logging.basicConfig(level=logging.INFO)
 logger = logging.getLogger(__name__)
 
 os.environ.setdefault("FLASK_SKIP_DOTENV", "1")
+_ENV_FILE = os.getenv(
+    "STOCKWELLNESS_ENV_FILE",
+    os.path.join(os.path.dirname(__file__), ".env"),
+)
 try:
-    load_dotenv()
+    if os.path.isfile(_ENV_FILE):
+        load_dotenv(_ENV_FILE)
+    else:
+        load_dotenv()
 except OSError as dotenv_err:
     logger.warning("Could not read .env file (skipping): %s", dotenv_err)
 
@@ -47,14 +56,124 @@ stock_api = StockAPI()
 news_api = NewsAPI()
 cache = SimpleCache()
 
-CACHE_SCHEMA = 'v6-macro-ui5'
+CACHE_SCHEMA = 'v7-grounded-1'
 
 
-def _jsonify_fulfilled_analysis(payload):
+def run_full_analysis(
+    ticker: str,
+    *,
+    use_cache: bool = True,
+    count_request: bool = True,
+) -> dict:
+    """
+  Build a full analysis payload (same shape as POST /analyze success).
+  Used by the eval snapshot script with use_cache=False.
+    """
+    ticker = normalize_ticker(ticker)
+    if not ticker:
+        raise ValueError('Please provide a stock ticker symbol.')
+    if not is_valid_ticker_symbol(ticker):
+        raise ValueError(f'Invalid ticker symbol: {ticker}')
+    if not stock_api.validate_ticker(ticker):
+        raise ValueError(f'Invalid ticker symbol: {ticker}')
+
+    cache_key = {
+        'ticker': ticker,
+        'date': datetime.now().strftime('%Y-%m-%d'),
+        'type': 'full_analysis',
+        'schema': CACHE_SCHEMA,
+    }
+
+    if use_cache:
+        cached_result = cache.get(cache_key)
+        if cached_result:
+            logger.info('Returning cached analysis for %s', ticker)
+            cached_result = dict(cached_result)
+            ct = (cached_result.get("analysis") or {}).get("cost_trace") or {}
+            ct = dict(ct)
+            ct["cache_hit"] = True
+            if cached_result.get("analysis"):
+                cached_result["analysis"] = dict(cached_result["analysis"])
+                cached_result["analysis"]["cost_trace"] = ct
+            record_aggregate_cost(ct)
+            return cached_result
+
+    logger.info('Fetching stock data for %s', ticker)
+    company_data = stock_api.get_company_info(ticker)
+    if not company_data:
+        raise RuntimeError(f'Failed to fetch company data for {ticker}')
+
+    price_data = stock_api.get_historical_data(ticker, months=6)
+    if not price_data:
+        raise RuntimeError(f'Failed to fetch price data for {ticker}')
+
+    price_data_long = stock_api.get_historical_data(ticker, months=60) or price_data
+
+    price_chart = create_price_chart(price_data, company_data['name'])
+
+    news_bundle = news_api.fetch_news_bundle(
+        ticker,
+        sector=company_data.get('sector', 'N/A'),
+        company_name=company_data.get('name', ''),
+    )
+
+    evidence_pack = build_evidence_pack(
+        company_data=company_data,
+        price_data_6m=price_data,
+        price_data_long=price_data_long,
+        news_bundle=news_bundle,
+        stock_api=stock_api,
+    )
+    cost_trace = CostTrace()
+
+    logger.info('Getting grounded analysis for %s', ticker)
     try:
-        increment_analyze_fulfilled()
-    except Exception as stat_err:
-        logger.warning("Could not update analyze request counter: %s", stat_err)
+        llm_client = LLMClient()
+        analysis = llm_client.get_stock_analysis(
+            company_data,
+            price_data,
+            news_bundle,
+            evidence_pack,
+            cost_trace=cost_trace,
+        )
+    except AnalysisUnavailableError:
+        raise
+
+    if isinstance(analysis, dict):
+        record_aggregate_cost(analysis.get('cost_trace') or {})
+
+    result = {
+        'success': True,
+        'ticker': ticker,
+        'company_data': company_data,
+        'price_data': price_data,
+        'analysis': analysis,
+        'chart_data': price_chart,
+        'evidence_snapshot': {
+            'trend': evidence_pack.get('trend'),
+            'statement_trends': evidence_pack.get('statement_trends'),
+            'peer_snapshot': evidence_pack.get('peer_snapshot'),
+            'spot_price': evidence_pack.get('spot_price'),
+            'target_upside_pct': evidence_pack.get('target_upside_pct'),
+            'peg_context': evidence_pack.get('peg_context'),
+        },
+        'generated_at': datetime.now().isoformat(),
+    }
+
+    if use_cache:
+        cache_hours = 1.0 if analysis.get('rag_had_usable_sources') else 0.35
+        cache.set(cache_key, result, expiry_hours=cache_hours)
+
+    logger.info('Successfully completed analysis for %s', ticker)
+    return result
+
+
+def _jsonify_fulfilled_analysis(payload, *, count_request: bool = True):
+    if count_request:
+        try:
+            increment_analyze_fulfilled()
+        except Exception as stat_err:
+            logger.warning("Could not update analyze request counter: %s", stat_err)
     return jsonify(sanitize_for_json(payload))
 
 
@@ -114,68 +233,24 @@ def index():
 def analyze_stock():
     try:
         ticker = normalize_ticker(request.form.get('ticker', ''))
-
-        if not ticker:
-            return jsonify({'error': 'Please provide a stock ticker symbol.'}), 400
-
-        if not is_valid_ticker_symbol(ticker):
-            return jsonify({'error': f'Invalid ticker symbol: {ticker}'}), 400
-
-        if not stock_api.validate_ticker(ticker):
-            return jsonify({'error': f'Invalid ticker symbol: {ticker}'}), 400
-
-        cache_key = {
-            'ticker': ticker,
-            'date': datetime.now().strftime('%Y-%m-%d'),
-            'type': 'full_analysis',
-            'schema': CACHE_SCHEMA,
-        }
-
-        cached_result = cache.get(cache_key)
-        if cached_result:
-            logger.info(f"Returning cached analysis for {ticker}")
-            return _jsonify_fulfilled_analysis(cached_result)
-
-        logger.info(f"Fetching stock data for {ticker}")
-        company_data = stock_api.get_company_info(ticker)
-        if not company_data:
-            return jsonify({'error': f'Failed to fetch company data for {ticker}'}), 500
-
-        price_data = stock_api.get_historical_data(ticker, months=6)
-        if not price_data:
-            return jsonify({'error': f'Failed to fetch price data for {ticker}'}), 500
-
-        price_chart = create_price_chart(price_data, company_data['name'])
-
-        news_bundle = news_api.fetch_news_bundle(
-            ticker,
-            sector=company_data.get('sector', 'N/A'),
-            company_name=company_data.get('name', ''),
-        )
-
-        logger.info(f"Getting enhanced RAG analysis for {ticker}")
         try:
-            llm_client = LLMClient()
-            analysis = llm_client.get_stock_analysis(company_data, price_data, news_bundle)
+            result = run_full_analysis(ticker, use_cache=True, count_request=False)
+        except ValueError as e:
+            msg = str(e)
+            status = 400
+            if 'Invalid ticker' in msg:
+                status = 400
+            elif 'provide a stock ticker' in msg:
+                status = 400
+            return jsonify({'error': msg}), status
         except AnalysisUnavailableError as e:
-            logger.error("LLM analysis unavailable: %s", e)
+            logger.error("LLM analysis unavailable: %s", e, exc_info=True)
             return jsonify({'error': str(e)}), 503
+        except RuntimeError as e:
+            logger.error("Analysis runtime error: %s", e)
+            return jsonify({'error': str(e)}), 500
 
-        result = {
-            'success': True,
-            'ticker': ticker,
-            'company_data': company_data,
-            'price_data': price_data,
-            'analysis': analysis,
-            'chart_data': price_chart,
-            'generated_at': datetime.now().isoformat()
-        }
-
-        cache_hours = 1.0 if analysis.get('rag_had_usable_sources') else 0.35
-        cache.set(cache_key, result, expiry_hours=cache_hours)
-
-        logger.info(f"Successfully completed analysis for {ticker}")
-        return _jsonify_fulfilled_analysis(result)
+        return _jsonify_fulfilled_analysis(result, count_request=True)
 
     except Exception as e:
         logger.error(f"Error in analyze_stock: {str(e)}")

@@ -1460,9 +1460,10 @@ h1, h2, h3, .sw-brief-headline { font-family: var(--sw-serif); font-weight: 600;
     flex-direction: column;
     max-height: calc(100dvh - var(--sw-nav-h) - 1.5rem);
     padding: clamp(1.15rem, 2vw, 1.35rem);
-    background: var(--sw-ink-bar);
+    background: linear-gradient(165deg, #1e293b 0%, #0f172a 100%);
     color: #cbd5e1;
-    box-shadow: 0 28px 64px rgba(15, 23, 42, 0.32);
+    border-radius: 8px;
+    box-shadow: 0 16px 40px rgba(15, 23, 42, 0.12);
     overflow-y: auto;
 }
 
@@ -1650,26 +1651,51 @@ h1, h2, h3, .sw-brief-headline { font-family: var(--sw-serif); font-weight: 600;
     white-space: nowrap;
 }
 
-@media (min-width: 720px) {
-    .sw-about-flow {
-        display: grid;
-        grid-template-columns: repeat(3, minmax(0, 1fr));
-        gap: 0.65rem;
-    }
-}
-
-@media (min-width: 1024px) {
-    .sw-about-flow {
-        grid-template-columns: repeat(6, minmax(0, 1fr));
-    }
-}
+/* Legacy sw-about-flow kept for older markup; pipeline uses sw-about-steps */
 
 .sw-about-steps {
     margin: 0.5rem 0 0;
     padding: 0;
     list-style: none;
     counter-reset: about-step;
-    max-width: 40rem;
+    max-width: 42rem;
+}
+
+.sw-about-ops-grid {
+    display: grid;
+    grid-template-columns: 1fr;
+    gap: 0.85rem;
+    margin: clamp(1.5rem, 3vw, 2rem) 0 0;
+    max-width: 42rem;
+}
+
+@media (min-width: 768px) {
+    .sw-about-ops-grid {
+        grid-template-columns: repeat(3, minmax(0, 1fr));
+        max-width: none;
+    }
+}
+
+.sw-about-ops-card {
+    padding: 1rem 1.1rem;
+    background: #f8fafc;
+    border: 1px solid #e2e8f0;
+    border-radius: 6px;
+}
+
+.sw-about-ops-kicker {
+    margin: 0 0 0.35rem;
+    font-family: var(--sw-serif);
+    font-size: 1rem;
+    font-weight: 700;
+    color: var(--sw-ink);
+}
+
+.sw-about-ops-text {
+    margin: 0;
+    font-size: 0.875rem;
+    line-height: 1.55;
+    color: var(--sw-muted);
 }
 
 .sw-about-steps li {
@@ -2419,3 +2445,4 @@ h1, h2, h3, .sw-brief-headline { font-family: var(--sw-serif); font-weight: 600;
         margin: 4px 0 0;
     }
 }
+.sw-evidence-chip { display:block; margin-top:.35rem; font-size:.6875rem; color:var(--sw-accent); }
