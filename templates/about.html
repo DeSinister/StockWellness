@@ -30,6 +30,7 @@
                     (Yahoo fundamentals, share price and upside to the Street target, compressed multi-year trend stats, Finnhub earnings surprises,
                     dated headlines), writes a research memo, runs at most two book searches tied to memo observations, then a second Claude call for
                     BUY/HOLD/SELL. Bull and bear bullets carry source chips; a checker drops claims with missing or mismatched citations.
+                    Macro copy and review triggers are filled in on the server from the same headline bundle and catalog, so they stay aligned with sections IV and I.
                 </p>
                 <p class="sw-about-lead sw-about-lead--note">
                     Educational research only. Not financial advice or a brokerage.
@@ -69,7 +70,7 @@
                             </tr>
                             <tr>
                                 <th scope="row">I</th>
-                                <td>BUY/HOLD/SELL, thesis blocks, cited claims with source chips, Street consensus and targets separate from the AI call</td>
+                                <td>BUY/HOLD/SELL, thesis blocks, cited claims with source chips, server-built macro line, catalog-validated review triggers, Street consensus and targets separate from the AI call</td>
                                 <td>Claude + Yahoo targets</td>
                             </tr>
                             <tr>
@@ -125,7 +126,7 @@
                     </li>
                     <li>
                         <strong>Evidence pack</strong>
-                        <span>Numbered catalog: price, upside, valuation, growth, trend, earnings surprises, peers, and headline IDs.</span>
+                        <span>Numbered catalog: price, upside, trailing and current-year vs +1y EPS/P/E, GAAP statement growth, trend, Finnhub earnings vs estimate, peers, and headline IDs.</span>
                     </li>
                     <li>
                         <strong>Research memo</strong>
@@ -137,7 +138,11 @@
                     </li>
                     <li>
                         <strong>Verdict</strong>
-                        <span>Second Claude call with cited drivers and risks. Checker drops bad IDs and mismatched figures; telemetry tracks cost and book match rate.</span>
+                        <span>Second Claude call with cited drivers and risks, plus structured review triggers (validated metric IDs only).</span>
+                    </li>
+                    <li>
+                        <strong>Grounded fields</strong>
+                        <span>Macro text from the fetched macro bundle; “what would change the call” from validated triggers. Checker drops bad claim IDs and mismatched figures; telemetry tracks cost and book match rate.</span>
                     </li>
                 </ol>
 
