@@ -32,11 +32,12 @@ def test_withheld_scrubs_nested_targets():
         },
     }
     out = sanitize_payload_for_gate(payload)
-    blob = json.dumps(out).lower()
-    assert "street_target_mean" not in blob
-    assert '"target_upside_pct":' not in blob
+    analysis_blob = json.dumps(out["analysis"]).lower()
+    assert "street_target_mean" not in analysis_blob
     assert "research_memo" not in out["analysis"]
     assert "macro_brief" not in (out["analysis"].get("rag_context") or {})
+    assert out["company_data"].get("target_mean_price") == 180
+    assert out["evidence_snapshot"].get("target_upside_pct") == 12
 
 
 if __name__ == "__main__":

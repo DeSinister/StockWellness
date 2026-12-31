@@ -12,8 +12,8 @@ DEGRADED_PREFIX = "degraded:"
 
 _BLOCK_PLAIN_ENGLISH = {
     "leaked_internal_text": (
-        "Some investor-facing text still looked like internal catalog notation, "
-        "so the buy/hold/sell call and price targets were removed."
+        "Some text still looked like internal catalog notation after cleanup, "
+        "so our buy/hold/sell call and thesis were removed. Yahoo consensus data below is unchanged."
     ),
     "eps_trailing_forward_gap_unexplained": (
         "Trailing earnings and forward consensus diverged by more than the pipeline allows "
@@ -60,14 +60,13 @@ def build_no_rating_envelope(block_rules: List[str]) -> Dict[str, Any]:
         "plain_english_reason": plain,
         "block_rule": primary,
         "what_was_removed": [
-            "BUY / HOLD / SELL call",
-            "thesis claims",
-            "price targets",
+            "StockWellness BUY / HOLD / SELL call",
+            "cited thesis claims tied to our rating",
         ],
         "what_you_can_still_read": [
-            "numbered evidence in the report grid",
+            "Yahoo third-party Street consensus and targets (labeled, not our rating)",
+            "fundamentals and trend grid",
             "company and macro news sections",
-            "prices and trend context tied to evidence IDs",
         ],
         "learn_next": (
             "A withheld rating is not a HOLD. No rating means the brief failed its own "
@@ -195,26 +194,16 @@ def suppress_multiples_in_payload(result: Dict[str, Any]) -> Dict[str, Any]:
 
 
 def sanitize_payload_for_gate(result: Dict[str, Any]) -> Dict[str, Any]:
-    """Strip target-upside fields from API payload when verdict withheld."""
+    """Strip our-analysis fields when verdict withheld; keep Yahoo consensus on company_data."""
     analysis = result.get("analysis") or {}
     if not analysis.get("verdict_withheld"):
         return result
     out = dict(result)
     out["analysis"] = scrub_withheld_analysis(dict(analysis))
     snap = dict(out.get("evidence_snapshot") or {})
-    snap.pop("target_upside_pct", None)
     if snap.get("valuation_basis"):
         snap["valuation_basis"] = scrub_valuation_basis(snap["valuation_basis"])
     out["evidence_snapshot"] = snap
-    cd = dict(out.get("company_data") or {})
-    for key in (
-        "target_mean_price",
-        "target_high_price",
-        "target_low_price",
-        "target_mean_price_display",
-    ):
-        cd.pop(key, None)
-    out["company_data"] = cd
     return out
 
 

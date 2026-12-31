@@ -458,17 +458,11 @@ function displayRecommendation(payload) {
             ? (analysis.rating_display || 'No rating')
             : (analysis.recommendation || 'N/A');
         recommendationText.textContent = displayRec;
-        priceTarget.textContent = withheld ? '' : formatStreetTargetMean(companyData);
-        if (withheld) {
-            const priceTargetRange = document.getElementById('priceTargetRange');
-            if (priceTargetRange) priceTargetRange.textContent = '';
-        }
+        priceTarget.textContent = formatStreetTargetMean(companyData);
         renderVerdictBlocks(analysis);
         const streetRec = document.getElementById('streetRecommendation');
         const streetTargetDl = document.getElementById('streetTargetDl');
-        if (withheld && streetTargetDl) {
-            streetTargetDl.hidden = true;
-        } else if (streetTargetDl) {
+        if (streetTargetDl) {
             streetTargetDl.hidden = false;
         }
         const citeNote = document.getElementById('verdictCiteNote');
@@ -477,27 +471,22 @@ function displayRecommendation(payload) {
             citeNote.hidden = withheld || !hasClaims;
         }
         if (streetRec) {
-            const label = withheld
-                ? ''
-                : (companyData.recommendation_display
-                    || (companyData.recommendation
-                        ? String(companyData.recommendation).replace(/_/g, ' ')
-                        : 'N/A'));
+            const label =
+                companyData.recommendation_display
+                || (companyData.recommendation
+                    ? String(companyData.recommendation).replace(/_/g, ' ')
+                    : 'N/A');
             streetRec.textContent = label;
         }
         const priceTargetRange = document.getElementById('priceTargetRange');
         const rangeLabel = document.querySelector('.sw-target-range-label');
-        if (!withheld) {
-            const rangeText = formatStreetTargetRange(companyData);
-            if (priceTargetRange) {
-                priceTargetRange.textContent = rangeText;
-                priceTargetRange.hidden = !rangeText;
-            }
-            if (rangeLabel) {
-                rangeLabel.hidden = !rangeText;
-            }
-        } else if (rangeLabel) {
-            rangeLabel.hidden = true;
+        const rangeText = formatStreetTargetRange(companyData);
+        if (priceTargetRange) {
+            priceTargetRange.textContent = rangeText;
+            priceTargetRange.hidden = !rangeText;
+        }
+        if (rangeLabel) {
+            rangeLabel.hidden = !rangeText;
         }
         
         const rec = withheld
@@ -1025,11 +1014,24 @@ function displayDetailedAnalysis(data) {
                     : null;
             const qMargin =
                 q.op_margin_pct != null ? `${q.op_margin_pct}%` : null;
+            let upsidePct = snapExtra.target_upside_pct;
+            if (
+                upsidePct == null
+                && snapExtra.spot_price != null
+                && data.company_data
+                && data.company_data.target_mean_price != null
+            ) {
+                const spot = Number(snapExtra.spot_price);
+                const tgt = Number(data.company_data.target_mean_price);
+                if (spot > 0 && Number.isFinite(tgt)) {
+                    upsidePct = Math.round((tgt / spot - 1) * 1000) / 10;
+                }
+            }
             const evidenceRows = [
                 { label: 'Share price', value: snapExtra.spot_price != null ? `$${snapExtra.spot_price}` : 'N/A' },
                 {
                     label: 'Upside to Street target',
-                    value: snapExtra.target_upside_pct != null ? `${snapExtra.target_upside_pct}%` : 'N/A',
+                    value: upsidePct != null ? `${upsidePct}%` : 'N/A',
                 },
                 {
                     label: 'Revenue YoY (latest quarter)',

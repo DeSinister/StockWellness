@@ -440,7 +440,9 @@ def attach_brief_quality(
     evidence_pack: Dict[str, Any],
     claims_before: int | None = None,
 ) -> Dict[str, Any]:
-    out = dict(analysis)
+    from .claim_sanitize import polish_visible_investor_copy
+
+    out = polish_visible_investor_copy(dict(analysis))
     warnings: List[str] = []
     warnings.extend(audit_user_facing_analysis(out))
     warnings.extend(audit_eps_gap_explained_in_claims(out, evidence_pack))

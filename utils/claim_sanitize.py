@@ -22,6 +22,32 @@ def strip_embedded_evidence_ids(text: str) -> str:
     return out.strip(" .,;")
 
 
+def polish_visible_investor_copy(analysis: Dict[str, Any]) -> Dict[str, Any]:
+    """Strip catalog tokens from all investor-visible analysis fields before quality gates."""
+    out = dict(analysis)
+    for key in (
+        "macro_view",
+        "valuation_view",
+        "price_action_view",
+        "change_the_call",
+        "recommendation_rationale",
+        "literature_note",
+        "publish_gate_banner",
+    ):
+        if out.get(key):
+            out[key] = strip_embedded_evidence_ids(str(out[key]))
+    for list_key in ("executive_summary", "key_factors", "risks"):
+        items = out.get(list_key)
+        if isinstance(items, list):
+            out[list_key] = [
+                strip_embedded_evidence_ids(str(x)) for x in items if str(x).strip()
+            ]
+    claims = out.get("claims")
+    if isinstance(claims, list):
+        out["claims"] = sanitize_claims_for_display(claims)
+    return out
+
+
 def sanitize_claims_for_display(claims: List[Dict[str, Any]]) -> List[Dict[str, Any]]:
     cleaned: List[Dict[str, Any]] = []
     for row in claims or []:
