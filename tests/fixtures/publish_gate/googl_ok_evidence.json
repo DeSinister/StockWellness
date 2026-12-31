@@ -4,8 +4,11 @@
     {"id": "yahoo.forward_eps", "value": 6.3},
     {"id": "yahoo.q.status", "value": "ok: yfinance quarterly statements"},
     {"id": "yahoo.q.revenue_yoy_pct", "value": 8.1},
+    {"id": "yahoo.q.pretax_income_ttm", "value": 50000},
+    {"id": "yahoo.q.other_income_ttm", "value": 100},
+    {"id": "yahoo.q.earnings_distortion_pct", "value": 0.2},
     {"id": "yahoo.q.investment_gains_ttm", "value": 100},
-    {"id": "yahoo.q.net_income_ttm", "value": 50000},
+    {"id": "yahoo.q.net_income_ttm", "value": 40000},
     {"id": "news.company.0", "value": "headline"}
   ]
 }

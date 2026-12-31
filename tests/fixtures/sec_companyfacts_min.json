@@ -1,0 +1,100 @@
+{
+  "facts": {
+    "us-gaap": {
+      "RevenueFromContractWithCustomerExcludingAssessedTax": {
+        "units": {
+          "USD": [
+            {
+              "end": "2023-09-30",
+              "val": 100,
+              "fy": 2023,
+              "fp": "FY",
+              "form": "10-K",
+              "filed": "2023-11-01"
+            },
+            {
+              "end": "2024-09-30",
+              "val": 120,
+              "fy": 2024,
+              "fp": "FY",
+              "form": "10-K",
+              "filed": "2024-11-01"
+            },
+            {
+              "start": "2023-10-01",
+              "end": "2023-12-31",
+              "val": 28,
+              "fy": 2024,
+              "fp": "Q1",
+              "form": "10-Q",
+              "filed": "2024-02-01",
+              "frame": "CY2023Q4"
+            },
+            {
+              "start": "2024-10-01",
+              "end": "2024-12-31",
+              "val": 32,
+              "fy": 2025,
+              "fp": "Q1",
+              "form": "10-Q",
+              "filed": "2025-02-01",
+              "frame": "CY2024Q4"
+            }
+          ]
+        }
+      },
+      "OperatingIncomeLoss": {
+        "units": {
+          "USD": [
+            {
+              "end": "2024-12-31",
+              "val": 10,
+              "fy": 2025,
+              "fp": "Q1",
+              "form": "10-Q"
+            }
+          ]
+        }
+      },
+      "EarningsPerShareDiluted": {
+        "units": {
+          "USD/shares": [
+            {
+              "end": "2024-09-30",
+              "val": 2.5,
+              "fy": 2024,
+              "fp": "FY",
+              "form": "10-K"
+            }
+          ]
+        }
+      },
+      "NetCashProvidedByUsedInOperatingActivities": {
+        "units": {
+          "USD": [
+            {
+              "end": "2024-12-31",
+              "val": 50,
+              "fy": 2025,
+              "fp": "Q1",
+              "form": "10-Q"
+            }
+          ]
+        }
+      },
+      "PaymentsToAcquirePropertyPlantAndEquipment": {
+        "units": {
+          "USD": [
+            {
+              "end": "2024-12-31",
+              "val": -8,
+              "fy": 2025,
+              "fp": "Q1",
+              "form": "10-Q"
+            }
+          ]
+        }
+      }
+    }
+  }
+}

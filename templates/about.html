@@ -11,8 +11,9 @@
         <nav class="sw-about-toc" aria-label="Page sections">
             <a href="#about-purpose">Overview</a>
             <a href="#about-report">The report</a>
+            <a href="#about-quality">Ratings &amp; checks</a>
             <a href="#about-pipeline">Pipeline</a>
-            <a href="#about-stack">Sources</a>
+            <a href="#about-stack">Sources &amp; API</a>
             <a href="#about-books">Book corpus</a>
         </nav>
         <div class="sw-about-rail-actions">
@@ -26,17 +27,19 @@
             <header class="sw-about-mast" id="about-purpose">
                 <h1 class="sw-about-title">One pipeline, one sourced brief</h1>
                 <p class="sw-about-lead">
-                    Enter a ticker on Home and get a scrollable equity memo, not a chat. The server builds a numbered evidence catalog
-                    (Yahoo fundamentals, share price and upside to the Street target, compressed multi-year trend stats, Finnhub earnings surprises,
-                    dated headlines), writes a research memo, runs at most two book searches tied to memo observations, then a second Claude call for
-                    BUY/HOLD/SELL. Bull and bear bullets carry source chips; a checker drops claims with missing or mismatched citations.
-                    Macro copy and review triggers are filled in on the server from the same headline bundle and catalog, so they stay aligned with sections IV and I.
+                    Enter a ticker on Home and get one scrollable equity brief, not a chat. The server assembles a numbered
+                    <strong>evidence catalog</strong> (Yahoo quotes and fundamentals, latest-quarter statement lines, compressed price trends,
+                    Finnhub earnings history, dated headlines, and when configured consolidated figures from the SEC EDGAR companyfacts feed),
+                    then runs two Claude stages: a research memo, then a verdict with cited bull/bear claims. Server code fills valuation prose,
+                    macro wording, and “what would change the call” from the same catalog so the UI does not drift from the numbers.
+                    A citation checker and publish gate can drop bad claims, warn when tape is thin, or withhold the rating entirely.
                 </p>
                 <p class="sw-about-lead sw-about-lead--note">
                     Educational research only. Not financial advice or a brokerage.
                 </p>
                 <p class="sw-about-sources-line" aria-label="Data sources">
                     <span>Yahoo Finance</span>
+                    <span>SEC EDGAR</span>
                     <span>Finnhub</span>
                     <span>Tavily</span>
                     <span>AWS book search</span>
@@ -47,10 +50,12 @@
             <section class="sw-about-block" id="about-report">
                 <h2 class="sw-about-h2">What lands on the report</h2>
                 <p class="sw-about-muted">
-                    The valuation snapshot and share price appear at the top of the report body, then the recommendation block and fundamentals.
-                    Sections III–IV add dated news; V (books) only when semantic search returns relevant excerpts; VI lists headline URLs.
-                    First request can take up to about 90 seconds. Successful runs cache for about an hour (shorter when no book excerpts matched).
-                    If a news API is rate-limited, the pipeline may reuse a prior headline bundle or a small offline stub so the brief still completes.
+                    The valuation snapshot and share price sit at the top, then Section I (recommendation, thesis, cited claims, macro line),
+                    Section II (bull/bear, trend grid, chart), company and macro news (III–IV), optional book excerpts (V), and headline URLs (VI).
+                    First request often takes 60–90 seconds. Successful runs cache for about an hour (shorter when no book excerpts matched).
+                    A yellow banner may appear when the brief is <strong>degraded</strong> (partial tape or cautious valuation) or when claims were
+                    removed for citation mismatches. Read it alongside Sections I and II. <strong>No rating</strong> means publish checks failed; that
+                    is not the same as HOLD (targets and the call may be hidden).
                 </p>
 
                 <div class="sw-about-table-wrap" role="region" aria-label="Report sections I through VI">
@@ -65,18 +70,18 @@
                         <tbody>
                             <tr>
                                 <th scope="row">Top</th>
-                                <td>Valuation snapshot (Yahoo) and live share price in the masthead</td>
+                                <td>Market cap, P/E, forward P/E, P/B, dividend yield (usually from Yahoo). P/E may be hidden when other income clearly distorts trailing earnings.</td>
                                 <td>Yahoo Finance</td>
                             </tr>
                             <tr>
                                 <th scope="row">I</th>
-                                <td>BUY/HOLD/SELL, thesis blocks, cited claims with source chips, server-built macro line, catalog-validated review triggers, Street consensus and targets separate from the AI call</td>
-                                <td>Claude + Yahoo targets</td>
+                                <td>BUY/HOLD/SELL or withheld rating, executive summary, valuation/price/macro blocks (server prose), cited thesis claims with source chips, “what would change the call,” Street consensus block labeled as third-party (not our rating)</td>
+                                <td>Claude + server gates + Yahoo targets</td>
                             </tr>
                             <tr>
                                 <th scope="row">II</th>
-                                <td>Bull case and bear case (cited), trend and growth metrics, six-month Plotly chart</td>
-                                <td>Claude + computed trends</td>
+                                <td>Bull and bear (mirrors cited claims), quarterly and annual growth lines, RSI and moving-average cross, six-month chart</td>
+                                <td>Claude + Yahoo/SEC catalog + computed trends</td>
                             </tr>
                             <tr>
                                 <th scope="row">III</th>
@@ -103,6 +108,24 @@
                 </div>
             </section>
 
+            <section class="sw-about-block" id="about-quality">
+                <h2 class="sw-about-h2">Ratings, citations, and what we do not cover</h2>
+                <p class="sw-about-muted">
+                    Numbers in thesis bullets are checked against the evidence catalog for that run. Claims with wrong IDs, missing sources, or figures
+                    that do not match cited rows are dropped before publish (the banner summarizes how many). Named rules can also block a rating, for
+                    example unscannable company news, a large unexplained gap between trailing and consensus EPS, or segment growth % without a proper source.
+                </p>
+                <ul class="sw-about-muted sw-about-list">
+                    <li><strong>Rated (ok):</strong> BUY/HOLD/SELL with cited drivers and risks.</li>
+                    <li><strong>Degraded:</strong> Rating may still show with a completeness warning (thin macro tape, distortion check incomplete, headlines not cited, etc.).</li>
+                    <li><strong>No rating:</strong> Publish gate failed; read the banner. Consensus targets may be stripped from the JSON response.</li>
+                </ul>
+                <p class="sw-about-muted sw-about-list--tight-top">
+                    <strong>Honest gaps:</strong> Business-segment revenue (e.g. cloud %), non-GAAP adjustments, and equity-method investees are
+                    <em>not</em> verified from SEC companyfacts (entity-wide GAAP only). Hyperscaler segment growth needs issuer news or filings we do not parse line-by-line. Third-party APIs can be stale or wrong. Treat the brief as structured research notes, not audited advice.
+                </p>
+            </section>
+
             <section class="sw-about-block" id="about-pipeline">
                 <h2 class="sw-about-h2">When you run a ticker</h2>
                 <p class="sw-about-muted">
@@ -126,7 +149,7 @@
                     </li>
                     <li>
                         <strong>Evidence pack</strong>
-                        <span>Numbered catalog: price, upside, trailing and current-year vs +1y EPS/P/E, GAAP statement growth, trend, Finnhub earnings vs estimate, peers, and headline IDs.</span>
+                        <span>Numbered catalog: price, upside, trailing and current-year vs +1y EPS/P/E, GAAP statement growth, quarterly FCF/capex/margin, earnings-distortion check, trend stats, Finnhub surprises, peers, headline IDs, and SEC consolidated revenue/EPS/capex/OCF when companyfacts loads.</span>
                     </li>
                     <li>
                         <strong>Research memo</strong>
@@ -141,8 +164,8 @@
                         <span>Second Claude call with cited drivers and risks, plus structured review triggers (validated metric IDs only).</span>
                     </li>
                     <li>
-                        <strong>Grounded fields</strong>
-                        <span>Macro text from the fetched macro bundle; “what would change the call” from validated triggers. Checker drops bad claim IDs and mismatched figures; telemetry tracks cost and book match rate.</span>
+                        <strong>Grounding &amp; publish</strong>
+                        <span>Server valuation prose → citation enforcement → macro/trigger harmonization → brief-quality audit → publish gate → API scrub (withhold targets when required). <code>analysis.cost_trace</code> records tokens and cache hits.</span>
                     </li>
                 </ol>
 
@@ -165,18 +188,24 @@
 
         <article class="sw-about-doc">
             <section class="sw-about-block" id="about-stack">
-                <h2 class="sw-about-h2">Sources and stack</h2>
+                <h2 class="sw-about-h2">Sources, stack, and HTTP API</h2>
                 <table class="sw-about-table">
                     <tbody>
                         <tr><th scope="row">Surface</th><td>Flask, Jinja, <code>report-ui.css</code>, Plotly charts</td></tr>
-                        <tr><th scope="row">Prices &amp; fundamentals</th><td>Yahoo Finance (<code>yfinance</code>)</td></tr>
+                        <tr><th scope="row">Prices &amp; fundamentals</th><td>Yahoo Finance (<code>yfinance</code>); quarterly lines via <code>yahoo.q.*</code></td></tr>
+                        <tr><th scope="row">SEC filings (consolidated)</th><td>data.sec.gov companyfacts per CIK (daily cache; requires a contact User-Agent string, no API key)</td></tr>
                         <tr><th scope="row">Company news</th><td>Finnhub</td></tr>
-                        <tr><th scope="row">Macro news</th><td>Tavily (three-week dated window), NewsData.io fallback</td></tr>
-                        <tr><th scope="row">Book excerpts</th><td>AWS Lambda + API Gateway, <code>all-mpnet-base-v2</code> on S3 corpus</td></tr>
-                        <tr><th scope="row">Synthesis</th><td>Anthropic Claude: research memo JSON, then verdict JSON (two uncached calls per run)</td></tr>
-                        <tr><th scope="row">Deploy</th><td>Render + Gunicorn</td></tr>
+                        <tr><th scope="row">Macro news</th><td>Tavily (~three-week window), NewsData.io fallback; offline stub only when feeds fail</td></tr>
+                        <tr><th scope="row">Book excerpts</th><td>AWS Lambda + API Gateway semantic search on six titles</td></tr>
+                        <tr><th scope="row">Synthesis</th><td>Anthropic Claude: memo JSON, then verdict JSON (two calls per fresh run)</td></tr>
+                        <tr><th scope="row">Deploy</th><td>Render + Gunicorn; cache files on disk with schema version in the key</td></tr>
                     </tbody>
                 </table>
+                <p class="sw-about-muted sw-about-list--tight-top">
+                    <strong>For integrators</strong> (same origin as the UI): <code>POST /analyze</code> with JSON <code>{ "ticker": "MSFT" }</code> returns the full brief payload;
+                    <code>GET /health</code> checks dependencies; <code>GET /stats</code> exposes fulfilled-run counters. Cached responses still pass publish scrubbing on the way out.
+                    Deeper operator notes live in the project <code>README.md</code> on GitHub.
+                </p>
             </section>
 
             <section class="sw-about-block sw-about-block--ink" id="about-books">

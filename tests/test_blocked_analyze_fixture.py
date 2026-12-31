@@ -32,16 +32,16 @@ def _build_blocked_payload() -> dict:
     evidence_pack = json.loads((FIX / "googl_bad_evidence.json").read_text())
     news_bundle = json.loads((FIX / "googl_bad_news.json").read_text())
     claims_before = len(analysis.get("claims") or [])
+    analysis = apply_server_valuation_prose(
+        analysis,
+        evidence_pack=evidence_pack,
+        company_data={"symbol": "GOOGL", "name": "Alphabet Inc.", "pe_ratio": 14.7},
+    )
     analysis = attach_brief_quality(
         analysis,
         news_bundle=news_bundle,
         evidence_pack=evidence_pack,
         claims_before=claims_before,
-    )
-    analysis = apply_server_valuation_prose(
-        analysis,
-        evidence_pack=evidence_pack,
-        company_data={"symbol": "GOOGL", "name": "Alphabet Inc.", "pe_ratio": 14.7},
     )
     flagged = [{"news_id": "news.company.0", "title": "Cyber breach headline", "tags": ["cyber"]}]
     analysis, status = apply_publish_gate(

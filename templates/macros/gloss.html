@@ -1,0 +1,7 @@
+{# Dotted term: hover or keyboard focus shows definition in-page (no outbound links). #}
+{% macro tip(term, definition) -%}
+<span class="sw-gloss" tabindex="0">
+    <span class="sw-gloss-term">{{ term }}</span>
+    <span class="sw-gloss-tip" role="tooltip">{{ definition }}</span>
+</span>
+{%- endmacro %}

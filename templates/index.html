@@ -100,9 +100,9 @@
                     <p id="publishGateBanner" class="sw-publish-gate-banner" hidden role="status"></p>
                     <div id="verdictBlocks" class="sw-verdict-blocks"></div>
                     <p class="sw-prose sw-prose--legacy" id="recommendationRationale" hidden></p>
-                    <p class="sw-section-source sw-verdict-cite">Thesis bullets below list sources used for each claim · macro must match section IV</p>
-                    <dl class="sw-target-dl">
-                        <dt>Wall Street consensus (Yahoo)</dt>
+                    <p class="sw-section-source sw-verdict-cite" id="verdictCiteNote">Thesis bullets below list sources used for each claim · macro must match section IV</p>
+                    <dl class="sw-target-dl" id="streetTargetDl">
+                        <dt>Third-party consensus (Yahoo, not our rating)</dt>
                         <dd id="streetRecommendation" class="sw-target-value"></dd>
                         <dt>12-month Street target (Yahoo)</dt>
                         <dd id="priceTarget" class="sw-target-value"></dd>
@@ -114,12 +114,17 @@
 
                 <section class="sw-brief-section sw-analysis-grid">
                     <div class="sw-section-label"><span class="sw-section-num">II</span> Fundamentals &amp; market data</div>
-                    <div class="sw-two-col">
-                        <div class="sw-col-block">
+                    <div id="fallbackFactsBlock" class="sw-col-block" hidden>
+                        <h3 class="sw-h3">Catalog facts (no rating)</h3>
+                        <p class="sw-section-source">Thesis claims failed checks; these lines are server-generated from the evidence catalog.</p>
+                        <ul id="fallbackFactsList" class="sw-list"></ul>
+                    </div>
+                    <div class="sw-two-col" id="bullBearRow">
+                        <div class="sw-col-block" id="bullCaseBlock">
                             <h3 class="sw-h3">Bull case</h3>
                             <ul id="keyFactorsList" class="sw-list"></ul>
                         </div>
-                        <div class="sw-col-block">
+                        <div class="sw-col-block" id="bearCaseBlock">
                             <h3 class="sw-h3">Bear case</h3>
                             <ul id="riskFactorsList" class="sw-list sw-list--risks"></ul>
                         </div>

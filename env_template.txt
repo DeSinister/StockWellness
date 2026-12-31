@@ -41,3 +41,4 @@ LOG_LEVEL=INFO
 
 # SEC EDGAR (data.sec.gov) — no API key; SEC requires a declared User-Agent with contact:
 # STOCKWELLNESS_SEC_USER_AGENT=StockWellness/1.0 (your-name your-email@example.com)
+# Companyfacts JSON is cached per CIK under cache/sec_companyfacts/ (gitignored); one fetch per CIK per UTC day.

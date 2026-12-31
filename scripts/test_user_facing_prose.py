@@ -7,8 +7,9 @@ import sys
 
 sys.path.insert(0, ".")
 
-from utils.brief_quality import user_facing_violations
+from utils.brief_quality import attach_brief_quality, user_facing_violations
 from utils.grounded_fields import macro_view_from_bundle
+from utils.valuation_prose import apply_server_valuation_prose
 
 
 def test_macro_display_clean():
@@ -26,6 +27,32 @@ def test_detects_leak():
     assert bad
 
 
+def test_valuation_template_clean():
+    evidence = {
+        "catalog": [
+            {"id": "yahoo.eps_current_year", "value": 10},
+            {"id": "yahoo.pe_current_year", "value": 20},
+            {"id": "yahoo.q.status", "value": "ok"},
+        ],
+        "spot_price": 100,
+        "trend": {"return_3m_pct": 1.0},
+    }
+    company = {"symbol": "X", "pe_ratio": 20}
+    analysis = apply_server_valuation_prose(
+        {"valuation_basis": {}},
+        evidence_pack=evidence,
+        company_data=company,
+    )
+    bad = user_facing_violations(analysis.get("valuation_view") or "")
+    assert not bad, (analysis.get("valuation_view"), bad)
+    w = attach_brief_quality(
+        analysis,
+        news_bundle={"company_news_status": "fresh", "company_news": []},
+        evidence_pack=evidence,
+    ).get("brief_quality_warnings") or []
+    assert not any(x.startswith("block:leaked_internal_text:valuation_view") for x in w)
+
+
 def test_audit_flags_block_prefix():
     from utils.brief_quality import audit_user_facing_analysis
 
@@ -35,5 +62,6 @@ def test_audit_flags_block_prefix():
 
 if __name__ == "__main__":
     test_macro_display_clean()
+    test_valuation_template_clean()
     test_detects_leak()
     print("OK user-facing prose checks")

@@ -193,11 +193,40 @@ def fetch_quarterly_facts(ticker: str) -> Dict[str, Any]:
                 out["net_income_ttm"] = _sum_columns(ni_row, cols, 4)
                 break
 
+        for pretax_key in ("Pretax Income", "Income Before Tax"):
+            if pretax_key in qinc.index:
+                pretax_row = qinc.loc[pretax_key]
+                out["pretax_income"] = _safe_float(pretax_row.get(latest))
+                out["pretax_income_ttm"] = _sum_columns(pretax_row, cols, 4)
+                break
+
+        other_ttm = None
+        for other_key in (
+            "Other Income Expense",
+            "Total Other Income Expense Net",
+            "Non Operating Income Net Other",
+            "Other Non Operating Income Expenses",
+            "Net Non Operating Interest Income Expense",
+        ):
+            if other_key in qinc.index:
+                other_row = qinc.loc[other_key]
+                out["other_income"] = _safe_float(other_row.get(latest))
+                other_ttm = _sum_columns(other_row, cols, 4)
+                out["other_income_ttm"] = other_ttm
+                break
+
         gain_key = _find_investment_gains_row(qinc)
         if gain_key:
             gains_row = qinc.loc[gain_key]
             out["investment_gains"] = _safe_float(gains_row.get(latest))
             out["investment_gains_ttm"] = _sum_columns(gains_row, cols, 4)
+            if other_ttm is None and out.get("investment_gains_ttm") is not None:
+                other_ttm = out["investment_gains_ttm"]
+                out["other_income_ttm"] = other_ttm
+
+        pretax_ttm = out.get("pretax_income_ttm")
+        if pretax_ttm not in (None, 0) and other_ttm is not None:
+            out["earnings_distortion_pct"] = round(abs(other_ttm) / abs(pretax_ttm) * 100, 2)
 
         tax_rate, tax_label = _estimate_effective_tax_rate(qinc, cols)
         ttm_g = out.get("investment_gains_ttm")

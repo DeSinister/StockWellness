@@ -41,6 +41,42 @@ def _pct_change(current, prior) -> Optional[float]:
     return round((c - p) / p * 100, 2)
 
 
+def _latest_reported_fy_gaap_eps(ticker: str) -> Optional[float]:
+    """Most recent reported fiscal year diluted EPS (yfinance annual column 0)."""
+    try:
+        import yfinance as yf
+
+        inc = yf.Ticker(ticker).financials
+        if inc is None or inc.empty:
+            return None
+        for eps_key in ("Diluted EPS", "Basic EPS"):
+            if eps_key not in inc.index:
+                continue
+            row = inc.loc[eps_key]
+            cols = list(row.index)
+            if not cols:
+                return None
+            return _safe_float(row[cols[0]])
+    except Exception:
+        return None
+    return None
+
+
+def _fiscal_year_timing_note(raw_info: Dict[str, Any]) -> Optional[str]:
+    """Last completed fiscal year end from Yahoo (UTC date); for LLM catalog only."""
+    ts = raw_info.get("lastFiscalYearEnd")
+    try:
+        ts_int = int(ts)
+        if ts_int > 10_000_000_000:
+            ts_int //= 1000
+        from datetime import datetime, timezone
+
+        when = datetime.fromtimestamp(ts_int, tz=timezone.utc)
+        return f"Last reported fiscal year ended {when.strftime('%B %d, %Y')} (Yahoo)."
+    except (TypeError, ValueError, OSError):
+        return None
+
+
 def _statement_trends(ticker: str) -> Dict[str, Any]:
     import yfinance as yf
 
@@ -284,6 +320,8 @@ def build_evidence_pack(
         sector_label=sector,
     )
     stmt = _statement_trends(ticker)
+    eps_prior_fy_gaap = _latest_reported_fy_gaap_eps(ticker)
+    fiscal_year_timing_note = _fiscal_year_timing_note(raw_info)
     quarterly = fetch_quarterly_facts(ticker)
     finnhub = fetch_finnhub_extras(ticker)
 
@@ -320,7 +358,21 @@ def build_evidence_pack(
     pe_current_year = eps_lane.get("pe_current_year")
     trailing_eps = _safe_float(raw_info.get("trailingEps"))
     eps_growth_0y = _consensus_eps_growth_pct(eps_current_year, trailing_eps)
+    eps_growth_fy_consensus = _consensus_eps_growth_pct(
+        eps_current_year, eps_prior_fy_gaap
+    )
     eps_growth_1y = _consensus_eps_growth_pct(forward_eps, eps_current_year)
+    eps_growth_0y_caution = None
+    if (
+        eps_growth_0y is not None
+        and eps_growth_fy_consensus is not None
+        and abs(eps_growth_0y - eps_growth_fy_consensus) >= 6
+    ):
+        eps_growth_0y_caution = (
+            f"Prompt only: trailing-vs-0y growth ({eps_growth_0y}%) differs from "
+            f"FY-aligned growth ({eps_growth_fy_consensus}%). Cite yahoo.eps_growth_fy_consensus "
+            f"and yahoo.eps_prior_fy_gaap, not yahoo.eps_growth_0y alone."
+        )
     eps_bridge = _eps_trailing_consensus_bridge_note(
         trailing_eps, eps_current_year, forward_eps
     )
@@ -363,8 +415,28 @@ def build_evidence_pack(
         ),
         _catalog_entry(
             "yahoo.eps_growth_0y",
-            "Implied EPS growth % (0y consensus vs trailing GAAP EPS)",
+            "Implied EPS growth % (0y consensus vs trailing GAAP TTM; often misaligned)",
             eps_growth_0y,
+        ),
+        _catalog_entry(
+            "yahoo.eps_growth_fy_consensus",
+            "Consensus EPS growth % (current fiscal year vs prior FY GAAP filing)",
+            eps_growth_fy_consensus,
+        ),
+        _catalog_entry(
+            "yahoo.eps_prior_fy_gaap",
+            "Latest reported fiscal year diluted EPS (GAAP, annual filing)",
+            eps_prior_fy_gaap,
+        ),
+        _catalog_entry(
+            "yahoo.fiscal_year_timing",
+            "Last completed fiscal year end (Yahoo)",
+            fiscal_year_timing_note,
+        ),
+        _catalog_entry(
+            "yahoo.eps_growth_0y_caution",
+            "When not to use trailing-vs-consensus EPS growth %",
+            eps_growth_0y_caution,
         ),
         _catalog_entry(
             "yahoo.eps_growth_1y",
@@ -442,6 +514,21 @@ def build_evidence_pack(
             "yahoo.q.net_income_ttm",
             "Net income TTM sum (4 quarters)",
             quarterly.get("net_income_ttm"),
+        ),
+        _catalog_entry(
+            "yahoo.q.pretax_income_ttm",
+            "Pre-tax income TTM sum (4 quarters)",
+            quarterly.get("pretax_income_ttm"),
+        ),
+        _catalog_entry(
+            "yahoo.q.other_income_ttm",
+            "Other / non-operating income TTM sum (4 quarters, pre-tax)",
+            quarterly.get("other_income_ttm"),
+        ),
+        _catalog_entry(
+            "yahoo.q.earnings_distortion_pct",
+            "|Other income TTM| / |pre-tax income TTM| % (suppress P/E above 5%)",
+            quarterly.get("earnings_distortion_pct"),
         ),
         _catalog_entry(
             "yahoo.q.investment_gains_ttm_per_share_est",
@@ -538,11 +625,93 @@ def build_evidence_pack(
             )
         )
 
+    from .sec_companyfacts import consolidated_snapshot_for_ticker
+    from .sec_edgar import resolve_cik as resolve_sec_cik
+
+    sec_snap, sec_fetch = consolidated_snapshot_for_ticker(ticker)
+    sec_hit = resolve_sec_cik(ticker)
+    if sec_hit:
+        cik, _sec_title = sec_hit
+        catalog.append(_catalog_entry("sec.edgar_cik", "SEC CIK (daily cache)", cik))
+    else:
+        catalog.append(
+            _catalog_entry(
+                "sec.edgar_cik",
+                "SEC CIK (daily cache)",
+                "unresolved",
+                available=False,
+            )
+        )
+    catalog.append(
+        _catalog_entry(
+            "sec.companyfacts_status",
+            "SEC companyfacts consolidated extract",
+            f"{sec_snap.get('status')}: {sec_fetch}",
+            sec_snap.get("status") == "ok",
+        )
+    )
+    if sec_snap.get("status") == "ok":
+        catalog.append(
+            _catalog_entry(
+                "sec.revenue_fy_usd",
+                "Revenue latest fiscal year (SEC us-gaap, consolidated)",
+                sec_snap.get("latest_fy_revenue"),
+            )
+        )
+        catalog.append(
+            _catalog_entry(
+                "sec.revenue_fy_basis",
+                "SEC FY revenue period label",
+                sec_snap.get("latest_fy_revenue_label"),
+            )
+        )
+        catalog.append(
+            _catalog_entry(
+                "sec.revenue_latest_q_usd",
+                "Revenue latest interim quarter (SEC us-gaap)",
+                sec_snap.get("latest_q_revenue"),
+            )
+        )
+        catalog.append(
+            _catalog_entry(
+                "sec.revenue_latest_q_yoy_pct",
+                "Revenue YoY % same quarter prior year (SEC)",
+                sec_snap.get("latest_q_revenue_yoy_pct"),
+            )
+        )
+        catalog.append(
+            _catalog_entry(
+                "sec.op_income_latest_q_usd",
+                "Operating income latest interim quarter (SEC)",
+                sec_snap.get("latest_q_op_income"),
+            )
+        )
+        catalog.append(
+            _catalog_entry(
+                "sec.eps_diluted_fy",
+                "Diluted EPS latest fiscal year (SEC us-gaap)",
+                sec_snap.get("latest_fy_eps_diluted"),
+            )
+        )
+        catalog.append(
+            _catalog_entry(
+                "sec.capex_latest_q_usd",
+                "Capex latest interim quarter (SEC cash flow tags)",
+                sec_snap.get("latest_q_capex"),
+            )
+        )
+        catalog.append(
+            _catalog_entry(
+                "sec.ocf_latest_q_usd",
+                "Operating cash flow latest interim quarter (SEC)",
+                sec_snap.get("latest_q_ocf"),
+            )
+        )
     catalog.append(
         _catalog_entry(
             "sec.segment_revenue",
-            "Business segment revenue (SEC filing)",
-            "unavailable: segment breakdown not ingested (no EDGAR pipeline in this product)",
+            "Business segment / cloud revenue growth",
+            "not in companyfacts us-gaap (entity-wide only); not covered unless cited from issuer news",
             available=False,
         )
     )
@@ -634,6 +803,15 @@ def build_evidence_pack(
         "peg_ratio": peg_ratio,
         "peg_implied_growth_pct": peg_implied_growth_pct,
         "peg_context": peg_ctx,
+        "quarterly_summary": {
+            "status": quarterly.get("status_display"),
+            "period_end": quarterly.get("period_end"),
+            "revenue_yoy_pct": quarterly.get("revenue_yoy_pct"),
+            "op_margin_pct": quarterly.get("op_margin_pct"),
+            "fcf": quarterly.get("fcf"),
+            "capex": quarterly.get("capex"),
+        },
+        "sec_consolidated": sec_snap,
     }
 
 
@@ -655,6 +833,7 @@ def format_evidence_prompt(
         "Earnings beats/misses only from finnhub.earnings_surprise.*.",
         "Margin trend is from annual filings; quarter-level margin pressure must come from news.company.* if mentioned.",
         "Macro claims must cite news.macro.* ids when naming a forecast or headline; align macro_view with those headlines.",
+        "Consolidated filing totals (revenue, EPS, capex, OCF) may cite sec.* ids when sec.companyfacts_status is ok.",
         "",
     ]
     by_id = {str(r.get("id")): r for r in catalog if r.get("id")}

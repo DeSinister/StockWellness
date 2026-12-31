@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 import re
-from typing import Any, Dict, List
+from typing import Any, Dict, List, Optional
 
 from .brief_quality import _MATERIAL_COMPANY_RE, audit_eps_trailing_forward_gap
 
@@ -47,6 +47,15 @@ def build_risk_obligations(
     macro_live = bool(evidence_pack.get("macro_headlines_citable"))
     macro_ids = list(evidence_pack.get("macro_headline_ids") or [])
 
+    gains_ttm = _catalog_float(evidence_pack, "yahoo.q.investment_gains_ttm")
+    ni_ttm = _catalog_float(evidence_pack, "yahoo.q.net_income_ttm")
+    gains_material = bool(
+        gains_ttm is not None
+        and ni_ttm not in (None, 0)
+        and abs(gains_ttm) / abs(ni_ttm) >= 0.08
+    )
+    fcf_q = _catalog_float(evidence_pack, "yahoo.q.fcf")
+
     return {
         "company_news_status": status,
         "material_events": _material_events(news_bundle),
@@ -56,7 +65,19 @@ def build_risk_obligations(
         "macro_headlines_citable": macro_live,
         "macro_headline_ids": macro_ids,
         "pe_peg_check_status": _pe_peg_status(evidence_pack),
+        "require_investment_gains_risk": gains_material,
+        "require_fcf_risk": fcf_q is not None,
     }
+
+
+def _catalog_float(evidence_pack: Dict[str, Any], eid: str) -> Optional[float]:
+    for row in evidence_pack.get("catalog") or []:
+        if row.get("id") == eid:
+            try:
+                return float(row.get("value"))
+            except (TypeError, ValueError):
+                return None
+    return None
 
 
 def _pe_peg_status(evidence_pack: Dict[str, Any]) -> str:
@@ -97,4 +118,18 @@ def obligations_prompt_lines(obligations: Dict[str, Any]) -> str:
         )
     if obligations.get("pe_peg_check_status") == "gains_unknown":
         lines.append("- Do not lean on trailing P/E or PEG as decisive; gains data incomplete.")
+    if obligations.get("require_investment_gains_risk"):
+        lines.append(
+            "- Include one risk claim citing yahoo.q.investment_gains_ttm that explains "
+            "how investment gains can distort GAAP EPS / P/E."
+        )
+    if obligations.get("require_fcf_risk"):
+        lines.append(
+            "- Include one risk claim citing yahoo.q.fcf (and/or capex) on cash generation "
+            "or conversion if you mention FCF in the executive summary."
+        )
+    lines.append(
+        "- Do not invent segment revenue growth or non-GAAP adjustments; "
+        "see coverage_limitations on the brief."
+    )
     return "\n".join(lines)

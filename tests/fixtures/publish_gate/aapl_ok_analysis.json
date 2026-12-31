@@ -1,0 +1,16 @@
+{
+  "recommendation": "HOLD",
+  "macro_view": "Macro backdrop (recent headlines): Rates steady.",
+  "claims": [
+    {
+      "text": "Latest quarter revenue grew about 11.72% year over year.",
+      "role": "driver",
+      "evidence_ids": ["yahoo.q.revenue_yoy_pct"]
+    },
+    {
+      "text": "Operating margin near 31.13% leaves less room for cost surprises.",
+      "role": "risk",
+      "evidence_ids": ["yahoo.q.op_margin_pct"]
+    }
+  ]
+}
