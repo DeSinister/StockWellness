@@ -34,9 +34,13 @@ flowchart TD
   C --> E[build_evidence_pack]
   D --> E
   E --> F[Optional issuer Tavily gap search]
-  F --> G[Claude: book search queries JSON]
-  G --> H[Lambda: up to 2 book queries]
-  H --> I[Claude: verdict on full catalog + review_triggers]
+  F --> G[Claude: book search queries only]
+  G --> H[Lambda: up to 8 book RAG queries]
+  E --> I[Claude: verdict JSON]
+  F --> I
+  D --> I
+  G --> I
+  H --> I
   I --> J[enforce_citations]
   J --> K[apply_grounded_fields]
   K --> M[brief_quality audit]
@@ -45,7 +49,25 @@ flowchart TD
   B -->|hit same day + schema| L
 ```
 
-**Cache key:** `ticker` + **calendar day** + `schema` (`CACHE_SCHEMA`, currently `v7-grounded-19`). Bump the schema when the response shape or grounding rules change so old briefs are not reused.
+Verdict is **not** fed by the Lambda step alone. Call 2’s prompt merges **full `prompt_text` catalog** (from `E`, plus any issuer rows appended at `F`), **company/macro headline blocks** (from `D`), **book query list** (`G`), and **filtered book excerpts** (`H`). There is no research-memo thesis passed into verdict—only `book_rag_only` metadata for debugging.
+
+```mermaid
+flowchart LR
+  subgraph verdict_inputs [Inputs to verdict Claude call]
+    E2[Evidence catalog]
+    D2[Headlines]
+    F2[Issuer web hits]
+    G2[Book query list]
+    H2[Book excerpts]
+  end
+  E2 --> V[Verdict + claims + review_triggers]
+  D2 --> V
+  F2 --> V
+  G2 --> V
+  H2 --> V
+```
+
+**Cache key:** `ticker` + **calendar day** + `schema` (`CACHE_SCHEMA`, currently `v7-grounded-21`). Bump the schema when the response shape or grounding rules change so old briefs are not reused.
 
 | Cache TTL | When |
 |-----------|------|
