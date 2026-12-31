@@ -14,7 +14,7 @@
             <a href="#about-report">The report</a>
             <a href="#about-quality">Ratings &amp; checks</a>
             <a href="#about-pipeline">Pipeline</a>
-            <a href="#about-stack">Sources &amp; API</a>
+            <a href="#about-stack">Sources</a>
             <a href="#about-books">Book corpus</a>
         </nav>
         <div class="sw-about-rail-actions">
@@ -28,13 +28,13 @@
             <header class="sw-about-mast" id="about-purpose">
                 <h1 class="sw-about-title">One pipeline, one sourced brief</h1>
                 <p class="sw-about-lead">
-                    Enter a ticker on Home and get one scrollable equity brief, not a chat. The server assembles a numbered
-                    <strong>evidence catalog</strong> (Yahoo quotes and fundamentals, latest-quarter statement lines, compressed price trends,
-                    Finnhub earnings history, dated headlines, and when configured consolidated figures from the SEC
-                    {{ tip("EDGAR companyfacts", "Free SEC JSON of tagged US-GAAP totals from filings (consolidated revenue, EPS, capex, cash flow; not segment lines).") }} feed),
-                    then runs two Claude stages: a research memo, then a verdict with cited bull/bear claims. Server code fills valuation prose,
-                    macro wording, and “what would change the call” from the same catalog so the UI does not drift from the numbers.
-                    A citation checker and publish gate can drop bad claims, warn when tape is thin, or withhold the rating entirely.
+                    Enter a ticker on Home and get one scrollable equity brief, not a chat. StockWellness pulls Yahoo quotes and fundamentals,
+                    latest-quarter statement lines, price trends, Finnhub earnings history, dated headlines, and when available consolidated
+                    figures from the SEC
+                    {{ tip("EDGAR companyfacts", "Public filing data: consolidated revenue, EPS, capex, and cash flow, not segment detail.") }} feed,
+                    then turns that into a research memo and a BUY/HOLD/SELL-style verdict with cited bull and bear claims. Valuation, macro,
+                    and “what would change the call” stay aligned with the numbers on the page. Quality checks can remove unsupported claims,
+                    flag thin data, or withhold the rating.
                 </p>
                 <p class="sw-about-lead sw-about-lead--note">
                     Educational research only. Not financial advice or a brokerage.
@@ -52,7 +52,6 @@
             <section class="sw-about-block" id="about-report">
                 <h2 class="sw-about-h2">What lands on the report</h2>
                 <p class="sw-about-muted">
-                    On the live report and below, <span class="sw-gloss-hint">blue dotted labels</span> open a short definition on hover, tap, or keyboard focus.
                     The valuation snapshot and share price sit at the top, then Section I (recommendation, thesis, cited claims, macro line),
                     Section II (bull/bear, trend grid, chart), company and macro news (III–IV), optional book excerpts (V), and headline URLs (VI).
                     First request often takes 60–90 seconds. Successful runs cache for about an hour (shorter when no book excerpts matched).
@@ -85,8 +84,8 @@
                             </tr>
                             <tr>
                                 <th scope="row">I</th>
-                                <td>BUY/HOLD/SELL or withheld rating, executive summary, valuation/price/macro blocks (server prose), cited thesis claims with source chips, “what would change the call,” Street consensus block labeled as third-party (not our rating)</td>
-                                <td>Claude + server gates + Yahoo targets</td>
+                                <td>BUY/HOLD/SELL or withheld rating, executive summary, valuation/price/macro blocks, cited thesis claims with source chips, “what would change the call,” Street consensus block labeled as third-party (not our rating)</td>
+                                <td>Claude + Yahoo targets</td>
                             </tr>
                             <tr>
                                 <th scope="row">II</th>
@@ -128,7 +127,7 @@
                 <ul class="sw-about-muted sw-about-list">
                     <li><strong>Rated (ok):</strong> BUY/HOLD/SELL with cited drivers and risks.</li>
                     <li><strong>Degraded:</strong> Rating may still show with a completeness warning (thin macro tape, distortion check incomplete, headlines not cited, etc.).</li>
-                    <li><strong>No rating:</strong> Publish gate failed; read the banner. Consensus targets may be stripped from the JSON response.</li>
+                    <li><strong>No rating:</strong> Quality checks failed; read the banner. Street targets may be hidden on the report.</li>
                 </ul>
                 <p class="sw-about-muted sw-about-list--tight-top">
                     <strong>Honest gaps:</strong> Business-segment revenue (e.g. cloud %), non-GAAP adjustments, and equity-method investees are
@@ -139,9 +138,8 @@
             <section class="sw-about-block" id="about-pipeline">
                 <h2 class="sw-about-h2">When you run a ticker</h2>
                 <p class="sw-about-muted">
-                    Each run on Home kicks off one analysis on the server: normalize the symbol, load market data, fetch news in parallel,
-                    apply server-side news and book cleanup, then asks Claude for structured JSON. Map this flow on a live
-                    <a href="{{ url_for('index', ticker='MSFT') }}">MSFT run</a>.
+                    Each run from the Home form loads market data and news, matches book excerpts when relevant, and builds your brief.
+                    Map the flow on a live <a href="{{ url_for('index', ticker='MSFT') }}">MSFT run</a>.
                 </p>
 
                 <ol class="sw-about-steps" aria-label="End-to-end request path">
@@ -175,14 +173,14 @@
                     </li>
                     <li>
                         <strong>Grounding &amp; publish</strong>
-                        <span>Server valuation prose → citation enforcement → macro/trigger harmonization → brief-quality audit → publish gate → API scrub (withhold targets when required). <code>analysis.cost_trace</code> records tokens and cache hits.</span>
+                        <span>Final pass: match claims to sources, align macro and review triggers with the data, and apply quality rules before the report is shown.</span>
                     </li>
                 </ol>
 
                 <div class="sw-about-ops-grid" aria-label="Operational notes">
                     <div class="sw-about-ops-card">
                         <p class="sw-about-ops-kicker">Parallel I/O</p>
-                        <p class="sw-about-ops-text">Quotes and the news bundle fetch together so the server does less waiting.</p>
+                        <p class="sw-about-ops-text">Quotes and news load in parallel so the brief finishes sooner.</p>
                     </div>
                     <div class="sw-about-ops-card">
                         <p class="sw-about-ops-kicker">Cold start</p>
@@ -198,7 +196,7 @@
 
         <article class="sw-about-doc">
             <section class="sw-about-block" id="about-stack">
-                <h2 class="sw-about-h2">Sources, stack, and HTTP API</h2>
+                <h2 class="sw-about-h2">Sources and stack</h2>
                 <table class="sw-about-table">
                     <tbody>
                         <tr><th scope="row">Surface</th><td>Flask, Jinja, <code>report-ui.css</code>, Plotly charts</td></tr>
@@ -211,11 +209,6 @@
                         <tr><th scope="row">Deploy</th><td>Render + Gunicorn; cache files on disk with schema version in the key</td></tr>
                     </tbody>
                 </table>
-                <p class="sw-about-muted sw-about-list--tight-top">
-                    <strong>For integrators</strong> (same origin as the UI): <code>POST /analyze</code> with JSON <code>{ "ticker": "MSFT" }</code> returns the full brief payload;
-                    <code>GET /health</code> checks dependencies; <code>GET /stats</code> exposes fulfilled-run counters. Cached responses still pass publish scrubbing on the way out.
-                    Deeper operator notes live in the project <code>README.md</code> on GitHub.
-                </p>
             </section>
 
             <section class="sw-about-block sw-about-block--ink" id="about-books">
