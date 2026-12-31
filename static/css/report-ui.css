@@ -756,6 +756,27 @@ h1, h2, h3, .sw-brief-headline { font-family: var(--sw-serif); font-weight: 600;
     max-width: var(--sw-measure);
 }
 
+.sw-data-coverage-note {
+    margin: 0 0 1rem;
+    padding: 0.55rem 0.85rem;
+    font-size: 0.8125rem;
+    line-height: 1.45;
+    color: var(--sw-muted);
+    background: #f4f6f8;
+    border: 1px solid #dde3ea;
+    border-left: 3px solid #64748b;
+    max-width: var(--sw-measure);
+}
+
+.sw-data-coverage-label {
+    display: block;
+    font-size: 0.72rem;
+    letter-spacing: 0.04em;
+    text-transform: uppercase;
+    margin-bottom: 0.25rem;
+    color: var(--sw-ink);
+}
+
 .sw-publish-gate-banner[data-brief-status="blocked"] {
     background: #fdeeee;
     border-color: #e8b4b4;

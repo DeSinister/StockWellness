@@ -540,12 +540,19 @@ function displayRecommendation(payload) {
             ) {
                 text = [text, analysis.citation_drop_summary].filter(Boolean).join(' ');
             }
-            if (
-                analysis.coverage_limitations
-                && status !== 'blocked'
-                && !analysis.verdict_withheld
-            ) {
-                text = [text, analysis.coverage_limitations].filter(Boolean).join(' ');
+            const dataLimitsEl = document.getElementById('dataCoverageNote');
+            const dataLimitsText = document.getElementById('dataCoverageText');
+            const covLim = analysis.coverage_limitations
+                ? String(analysis.coverage_limitations).trim()
+                : '';
+            if (dataLimitsEl && dataLimitsText) {
+                if (covLim && status !== 'blocked' && !analysis.verdict_withheld) {
+                    dataLimitsText.textContent = noEmDash(covLim);
+                    dataLimitsEl.hidden = false;
+                } else {
+                    dataLimitsEl.hidden = true;
+                    dataLimitsText.textContent = '';
+                }
             }
             if (text) {
                 gateBanner.textContent = noEmDash(text);

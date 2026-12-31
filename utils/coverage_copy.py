@@ -1,4 +1,4 @@
-"""Per-ticker coverage disclaimers (not Microsoft boilerplate on every name)."""
+"""Disclaimers for missing fields in third-party feeds (not brief logic gaps)."""
 
 from __future__ import annotations
 
@@ -12,11 +12,14 @@ def coverage_limitations_for(
     del evidence_pack  # reserved for segment rows later
     sector = (company_data.get("sector") or "").lower()
     base = (
-        "Segment revenue growth and non-GAAP earnings adjustments are not covered in this brief."
+        "This brief only cites data our connected APIs return. Yahoo Finance, Finnhub, and "
+        "SEC companyfacts (entity-wide GAAP) do not supply verified segment revenue splits or "
+        "non-GAAP earnings reconciliations in the fields we read, so we do not state them here."
     )
     if "technology" in sector or "communication" in sector:
         return (
             f"{base} "
-            "Hyperscaler cloud growth rates and equity-method investee effects are not verified here."
+            "Hyperscaler cloud growth by segment and equity-method investee marks are likewise "
+            "not available as audited line items from those feeds."
         )
     return base
