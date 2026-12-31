@@ -32,6 +32,12 @@ _EVIDENCE_CHIP: Dict[str, str] = {
     "trend.alignment": "Computed · trend alignment",
     "guidance.street": "Guidance proxy",
     "capital.buyback": "Buyback / capital return",
+    "sec.revenue_fy_usd": "SEC filing · FY revenue",
+    "sec.revenue_latest_q_usd": "SEC filing · quarter revenue",
+    "sec.revenue_latest_q_yoy_pct": "SEC filing · quarter revenue YoY",
+    "sec.eps_diluted_fy": "SEC filing · diluted EPS (FY)",
+    "sec.capex_latest_q_usd": "SEC filing · quarter capex",
+    "sec.ocf_latest_q_usd": "SEC filing · quarter operating cash flow",
 }
 
 _TREND_CROSS = {

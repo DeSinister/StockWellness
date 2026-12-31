@@ -1,0 +1,19 @@
+{
+  "macro_headlines_citable": false,
+  "catalog": [
+    {"id": "yahoo.trailing_eps", "value": 8.98},
+    {"id": "yahoo.forward_eps", "value": 9.1},
+    {"id": "yahoo.trailing_pe", "value": 37.9},
+    {"id": "yahoo.q.status", "value": "ok: yfinance quarterly statements"},
+    {"id": "yahoo.q.revenue_yoy_pct", "value": 11.72},
+    {"id": "yahoo.q.op_margin_pct", "value": 31.13},
+    {"id": "yahoo.q.pretax_income_ttm", "value": 159237000000},
+    {"id": "yahoo.q.other_income_ttm", "value": 1174000000},
+    {"id": "yahoo.q.earnings_distortion_pct", "value": 0.74},
+    {"id": "yahoo.q.investment_gains_ttm", "value": 500000000},
+    {"id": "yahoo.q.net_income_ttm", "value": 120000000000},
+    {"id": "yahoo.current_price", "value": 339.98}
+  ],
+  "spot_price": 339.98,
+  "trend": {"return_3m_pct": 2.0, "rsi_14": 39.31}
+}

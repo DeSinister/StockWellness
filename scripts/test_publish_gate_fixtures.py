@@ -51,4 +51,5 @@ def run_case(label: str, analysis_name: str, ev_name: str, news_name: str, expec
 if __name__ == "__main__":
     run_case("googl_bad", "googl_bad_analysis.json", "googl_bad_evidence.json", "googl_bad_news.json", "blocked")
     run_case("googl_ok", "googl_ok_analysis.json", "googl_ok_evidence.json", "googl_ok_news.json", "ok")
+    run_case("aapl_ok", "aapl_ok_analysis.json", "aapl_ok_evidence.json", "aapl_ok_news.json", "ok")
     print("All publish_gate fixtures passed")

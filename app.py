@@ -67,7 +67,7 @@ stock_api = StockAPI()
 news_api = NewsAPI()
 cache = SimpleCache()
 
-CACHE_SCHEMA = 'v7-grounded-13'
+CACHE_SCHEMA = 'v7-grounded-17'
 
 
 def run_full_analysis(
@@ -192,6 +192,9 @@ def run_full_analysis(
             'peg_implied_growth_pct': evidence_pack.get('peg_implied_growth_pct'),
             'peg_context': evidence_pack.get('peg_context'),
             'valuation_basis': (analysis.get('valuation_basis') if isinstance(analysis, dict) else None),
+            'quarterly_summary': evidence_pack.get('quarterly_summary'),
+            'growth_basis': (analysis.get('growth_basis') if isinstance(analysis, dict) else None),
+            'sec_consolidated': evidence_pack.get('sec_consolidated'),
         },
         'generated_at': datetime.now().isoformat(),
     }

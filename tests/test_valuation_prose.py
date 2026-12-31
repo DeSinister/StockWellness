@@ -16,8 +16,9 @@ def test_suppressed_multiples_template():
     evidence = {
         "catalog": [
             {"id": "yahoo.q.status", "value": "ok: yfinance"},
-            {"id": "yahoo.q.investment_gains_ttm", "value": 5000},
-            {"id": "yahoo.q.net_income_ttm", "value": 10000},
+            {"id": "yahoo.q.pretax_income_ttm", "value": 10000},
+            {"id": "yahoo.q.other_income_ttm", "value": 800},
+            {"id": "yahoo.q.earnings_distortion_pct", "value": 8.0},
             {"id": "yahoo.current_price", "value": 100},
         ],
         "spot_price": 100,
@@ -33,5 +34,5 @@ def test_suppressed_multiples_template():
         analysis, evidence_pack=evidence, company_data=company
     )
     assert out.get("suppress_valuation_multiples")
-    assert "P/E" not in out["valuation_view"] or "not used" in out["valuation_view"]
+    assert "omitted" in out["valuation_view"] or "not used" in out["valuation_view"]
     assert "14x" not in out["valuation_view"]

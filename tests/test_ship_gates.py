@@ -85,7 +85,7 @@ def test_ttm_unknown_degrades():
     analysis = attach_brief_quality(
         analysis, news_bundle={"company_news": []}, evidence_pack=evidence
     )
-    assert any("pe_peg_unreliable_investment_gains_unknown" in w for w in analysis.get("brief_quality_warnings", []))
+    assert any("pe_distortion_check_incomplete" in w for w in analysis.get("brief_quality_warnings", []))
 
 
 if __name__ == "__main__":

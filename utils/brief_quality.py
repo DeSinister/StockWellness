@@ -5,6 +5,8 @@ from __future__ import annotations
 import re
 from typing import Any, Dict, List, Optional
 
+from .investor_prose import jargon_violations
+
 # Internal catalog / prompt leakage into investor-visible copy
 _USER_FACING_FORBIDDEN = re.compile(
     r"(?i)"
@@ -13,7 +15,14 @@ _USER_FACING_FORBIDDEN = re.compile(
     r"\byahoo\.[a-z_]+\b|"
     r"\bcatalog basis\b|"
     r"\bevidence_id|"
-    r"\bmetric_id\b"
+    r"\bmetric_id\b|"
+    r"source chips|"
+    r"\b0y\s+lane\b|"
+    r"catalog at generation|"
+    r"evidence grid|"
+    r"thesis claims must|"
+    r"bear case with|"
+    r"\bsec\.[a-z_]+\b"
 )
 
 _MATERIAL_COMPANY_RE = re.compile(
@@ -28,7 +37,9 @@ _EPS_GAP_RATIO = 1.12  # trailing EPS > 12% above forward / current-year → blo
 def user_facing_violations(text: str) -> List[str]:
     if not text or not str(text).strip():
         return []
-    found = _USER_FACING_FORBIDDEN.findall(str(text))
+    blob = str(text)
+    found = list(_USER_FACING_FORBIDDEN.findall(blob))
+    found.extend(jargon_violations(blob))
     return [f for f in found if f]
 
 
@@ -45,6 +56,9 @@ def _visible_analysis_strings(analysis: Dict[str, Any]) -> List[tuple[str, str]]
         "valuation_view",
         "price_action_view",
         "literature_note",
+        "publish_gate_banner",
+        "valuation_multiples_note",
+        "citation_drop_summary",
     ):
         blob = analysis.get(field) or ""
         if str(blob).strip():
@@ -62,7 +76,86 @@ def _visible_analysis_strings(analysis: Dict[str, Any]) -> List[tuple[str, str]]
         text = (c.get("text") or "").strip()
         if text:
             out.append((f"claims[{i}]", text))
+    nr = analysis.get("no_rating")
+    if isinstance(nr, dict):
+        for sub in ("headline", "plain_english_reason", "learn_next", "citation_drop_summary"):
+            if nr.get(sub):
+                out.append((f"no_rating.{sub}", str(nr[sub])))
     return out
+
+
+_NUM_IN_TEXT = re.compile(r"(?<!\w)(\d{1,3}(?:,\d{3})*(?:\.\d+)?|\d+\.\d+)(%?)(?!\w)")
+_CAPEX_TOPICAL = re.compile(r"\b(capex|capital expend)", re.I)
+_SEGMENT_GROWTH = re.compile(r"\b(azure|aws|cloud segment|segment revenue)\b.*\d", re.I)
+
+
+def audit_vague_capex_risk_claims(analysis: Dict[str, Any]) -> List[str]:
+    """Risk claims that mention capex must cite yahoo.q.capex or include a dollar figure."""
+    for c in analysis.get("claims") or []:
+        if str(c.get("role") or "").lower() != "risk":
+            continue
+        text = str(c.get("text") or "")
+        if not _CAPEX_TOPICAL.search(text):
+            continue
+        ids = {str(x) for x in (c.get("evidence_ids") or [])}
+        if "yahoo.q.capex" in ids:
+            continue
+        if _NUM_IN_TEXT.search(text):
+            continue
+        return ["block:leaked_internal_text:capex_risk_without_figure"]
+    return []
+
+
+def audit_eps_growth_narrative(
+    analysis: Dict[str, Any],
+    evidence_pack: Dict[str, Any],
+) -> List[str]:
+    """
+    Block bullish/bearish EPS growth % claims that lean on eps_growth_0y alone when
+    GAAP trailing vs consensus is distorted (bridge or gains row required).
+    """
+    gap_blocks = audit_eps_trailing_forward_gap(evidence_pack)
+    if not gap_blocks and not _eps_growth_basis_mismatch_active(evidence_pack):
+        return []
+    growth_claim = re.compile(r"\b(eps|earnings).{0,40}\d+(?:\.\d+)?\s*%", re.I)
+    for c in analysis.get("claims") or []:
+        text = str(c.get("text") or "")
+        if not growth_claim.search(text):
+            continue
+        ids = {str(x) for x in (c.get("evidence_ids") or [])}
+        if "yahoo.eps_growth_0y" in ids and not (
+            ids
+            & {
+                "yahoo.eps_bridge",
+                "yahoo.q.investment_gains_ttm",
+                "yahoo.eps_growth_0y_caution",
+                "yahoo.eps_growth_fy_consensus",
+                "yahoo.eps_prior_fy_gaap",
+            }
+        ):
+            return ["block:eps_growth_period_or_basis_mismatch"]
+    for field in ("valuation_view", "price_action_view"):
+        blob = str(analysis.get(field) or "")
+        if "eps_growth_0y" in blob.lower() or re.search(r"\d+(?:\.\d+)?\s*%\s*(?:eps|growth)", blob, re.I):
+            if user_facing_violations(blob):
+                return [
+                    f"block:leaked_internal_text:{field}:"
+                    f"{','.join(user_facing_violations(blob)[:2])}"
+                ]
+    return []
+
+
+def audit_ungrounded_segment_metrics(analysis: Dict[str, Any]) -> List[str]:
+    """No Azure/segment % in claims without sec.segment_* or company headline citation."""
+    for c in analysis.get("claims") or []:
+        text = str(c.get("text") or "")
+        if not _SEGMENT_GROWTH.search(text, re.I):
+            continue
+        ids = {str(x) for x in (c.get("evidence_ids") or [])}
+        if any(i.startswith("news.company.") for i in ids):
+            continue
+        return ["block:ungrounded_segment_growth_claim"]
+    return []
 
 
 def audit_user_facing_analysis(analysis: Dict[str, Any]) -> List[str]:
@@ -87,6 +180,15 @@ def _catalog_float(evidence_pack: Dict[str, Any], eid: str) -> Optional[float]:
     return None
 
 
+def _eps_growth_basis_mismatch_active(evidence_pack: Dict[str, Any]) -> bool:
+    """True when trailing-vs-consensus growth is not comparable to FY-aligned growth."""
+    g_trail = _catalog_float(evidence_pack, "yahoo.eps_growth_0y")
+    g_fy = _catalog_float(evidence_pack, "yahoo.eps_growth_fy_consensus")
+    if g_trail is not None and g_fy is not None and abs(g_trail - g_fy) >= 6:
+        return True
+    return False
+
+
 def audit_eps_trailing_forward_gap(evidence_pack: Dict[str, Any]) -> List[str]:
     trailing = _catalog_float(evidence_pack, "yahoo.trailing_eps")
     forward = _catalog_float(evidence_pack, "yahoo.forward_eps")
@@ -109,10 +211,17 @@ def audit_eps_gap_explained_in_claims(
     pending = audit_eps_trailing_forward_gap(evidence_pack)
     if not pending:
         return []
-    bridge_ids = {"yahoo.eps_bridge", "yahoo.q.investment_gains_ttm", "yahoo.q.investment_gains"}
+    bridge_ids = {
+        "yahoo.eps_bridge",
+        "yahoo.q.investment_gains_ttm",
+        "yahoo.q.investment_gains",
+        "yahoo.eps_growth_fy_consensus",
+        "yahoo.eps_prior_fy_gaap",
+        "yahoo.eps_growth_0y_caution",
+    }
     for claim in analysis.get("claims") or []:
         ids = {str(x) for x in (claim.get("evidence_ids") or [])}
-        if "yahoo.eps_bridge" in ids and ids & bridge_ids:
+        if ("yahoo.eps_bridge" in ids or "yahoo.eps_growth_fy_consensus" in ids) and ids & bridge_ids:
             return []
     return pending
 
@@ -265,28 +374,10 @@ def audit_verdict_claim_balance(analysis: Dict[str, Any]) -> List[str]:
 
 
 def audit_valuation_multiples_unreliable(evidence_pack: Dict[str, Any]) -> List[str]:
-    """Degraded: TTM investment gains vs TTM net income — P/E and PEG unreliable."""
-    coverage = ""
-    for row in evidence_pack.get("catalog") or []:
-        if row.get("id") == "yahoo.q.status":
-            coverage = str(row.get("value") or "").lower()
-            break
-    ttm_gains = _catalog_float(evidence_pack, "yahoo.q.investment_gains_ttm")
-    ttm_ni = _catalog_float(evidence_pack, "yahoo.q.net_income_ttm")
-    if ttm_gains is None:
-        q_single = _catalog_float(evidence_pack, "yahoo.q.investment_gains")
-        if q_single is None and "unavailable" not in coverage:
-            return ["degraded:pe_peg_unreliable_investment_gains_unknown"]
-        if ttm_ni in (None, 0):
-            return ["degraded:pe_peg_unreliable_investment_gains_unknown"]
-        if q_single is not None and abs(q_single) / abs(ttm_ni) >= 0.12:
-            return ["degraded:pe_peg_unreliable_investment_gains_ttm"]
-        return []
-    if ttm_ni in (None, 0):
-        return ["degraded:pe_peg_unreliable_investment_gains_unknown"]
-    if abs(ttm_gains) / abs(ttm_ni) >= 0.12:
-        return ["degraded:pe_peg_unreliable_investment_gains_ttm"]
-    return []
+    """Degraded notes for other-income / pre-tax distortion; suppress only above 5%."""
+    from .earnings_distortion import distortion_check_messages
+
+    return distortion_check_messages(evidence_pack)
 
 
 def attach_brief_quality(
@@ -308,6 +399,9 @@ def attach_brief_quality(
     )
     warnings.extend(audit_invalid_macro_citations(out, evidence_pack))
     warnings.extend(audit_valuation_multiples_unreliable(evidence_pack))
+    warnings.extend(audit_eps_growth_narrative(out, evidence_pack))
+    warnings.extend(audit_vague_capex_risk_claims(out))
+    warnings.extend(audit_ungrounded_segment_metrics(out))
     warnings.extend(audit_verdict_claim_balance(out))
     if claims_before is not None:
         warnings.extend(audit_dropped_claims(out, claims_before=claims_before))

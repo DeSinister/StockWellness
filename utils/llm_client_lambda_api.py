@@ -17,6 +17,8 @@ from .risk_obligations import (
     obligations_prompt_lines,
 )
 from .valuation_prose import apply_server_valuation_prose
+from .executive_sync import harmonize_executive_summary
+from .fallback_facts import attach_fallback_facts
 from .claude_model import AnalysisUnavailableError, claude_messages_create, extract_message_text
 from .cost_trace import CostTrace, estimate_prompt_tokens
 from .display_format import sanitize_analysis_copy, strip_em_dashes
@@ -90,14 +92,17 @@ class LambdaAPILLMClient:
         max_tokens: int,
         effort: str,
         system: str | None = None,
+        use_thinking: bool | None = None,
     ) -> Dict[str, Any]:
+        if use_thinking is None:
+            use_thinking = False
         message = claude_messages_create(
             self.client,
             max_tokens=max_tokens,
             system=system,
             messages=[{"role": "user", "content": prompt}],
             effort=effort,
-            use_thinking=False,
+            use_thinking=use_thinking,
         )
         trace.record_claude(stage, message, max_tokens=max_tokens)
         text = extract_message_text(message)
@@ -122,7 +127,7 @@ class LambdaAPILLMClient:
                 ),
                 messages=[{"role": "user", "content": prompt}],
                 effort=effort,
-                use_thinking=False,
+                use_thinking=use_thinking,
             )
             trace.record_claude(f"{stage}_retry", retry, max_tokens=max_tokens)
             return parse_llm_json(extract_message_text(retry), context=f"{stage}_retry")
@@ -394,12 +399,22 @@ Return strictly JSON:
 }}
 """
         trace.prompt_tokens_est += estimate_prompt_tokens(prompt)
+        verdict_thinking = os.getenv("STOCKWELLNESS_VERDICT_THINKING", "1").strip().lower() not in (
+            "0",
+            "false",
+            "no",
+        )
         analysis = self._call_json_model(
             stage="verdict",
             prompt=prompt,
             trace=trace,
             max_tokens=3072,
             effort="medium",
+            use_thinking=verdict_thinking,
+            system=(
+                "Reason step by step internally if needed, then output exactly one JSON object "
+                "matching the schema in the user message. No markdown outside the JSON."
+            ),
         )
         return sanitize_analysis_copy(analysis)
 
@@ -459,10 +474,23 @@ Return strictly JSON:
             analysis, coverage = enforce_citations(
                 analysis, evidence_pack, research_memo=research_memo
             )
+            analysis = attach_fallback_facts(analysis, evidence_pack)
             trace.citation_coverage = coverage
+            drops = analysis.get("citation_drop_log") or []
+            if drops:
+                logger.info(
+                    "Citation gate dropped %s claims: %s",
+                    len(drops),
+                    [d.get("reason") for d in drops[:8]],
+                )
             analysis = apply_grounded_fields(
                 analysis,
                 news_bundle=news_bundle,
+                evidence_pack=evidence_pack,
+                company_data=company_data,
+            )
+            analysis = apply_server_valuation_prose(
+                analysis,
                 evidence_pack=evidence_pack,
                 company_data=company_data,
             )
@@ -472,11 +500,7 @@ Return strictly JSON:
                 evidence_pack=evidence_pack,
                 claims_before=claims_before,
             )
-            analysis = apply_server_valuation_prose(
-                analysis,
-                evidence_pack=evidence_pack,
-                company_data=company_data,
-            )
+            analysis = harmonize_executive_summary(analysis)
             flagged = flagged_events_for_ui(news_bundle)
             analysis, brief_status = apply_publish_gate(
                 analysis,

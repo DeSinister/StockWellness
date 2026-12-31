@@ -114,9 +114,9 @@ def _pe_lane_ok(text: str, evidence_ids: List[str]) -> bool:
 
 def _multiples_suppressed(evidence_pack: Dict[str, Any]) -> bool:
     try:
-        from .brief_quality import audit_valuation_multiples_unreliable
+        from .earnings_distortion import should_suppress_valuation_multiples
 
-        return bool(audit_valuation_multiples_unreliable(evidence_pack))
+        return should_suppress_valuation_multiples(evidence_pack)
     except Exception:
         return False
 
@@ -182,25 +182,43 @@ def enforce_citations(
     kept = 0
     value_ok = 0
     filtered: List[Dict[str, Any]] = []
+    drop_log: List[Dict[str, str]] = []
+
+    def _drop(claim: Dict[str, Any], reason: str) -> None:
+        drop_log.append(
+            {
+                "role": str(claim.get("role") or ""),
+                "text": str(claim.get("text") or "")[:200],
+                "reason": reason,
+            }
+        )
+
     for claim in claims:
         ids = [str(x) for x in (claim.get("evidence_ids") or [])]
         if not ids:
+            _drop(claim, "no_evidence_ids")
             continue
         good = [i for i in ids if i in valid]
         if not good:
+            _drop(claim, "invalid_evidence_ids")
             continue
         text = str(claim.get("text") or "")
         if suppress_multiples:
             if set(good) & _PE_RELATED_IDS:
+                _drop(claim, "multiples_suppressed_pe_ids")
                 continue
             if re.search(r"\b(p/?e|peg)\b", text, re.I):
+                _drop(claim, "multiples_suppressed_pe_prose")
                 continue
         if any(str(i).startswith("news.macro.") for i in good) and macro_valid:
             if not all(str(i) in macro_valid for i in good if str(i).startswith("news.macro.")):
+                _drop(claim, "macro_id_not_in_tape")
                 continue
         if not _pe_lane_ok(text, good):
+            _drop(claim, "pe_lane_citation_mismatch")
             continue
         if not _claim_value_ok(text, good, values):
+            _drop(claim, "numeric_mismatch_vs_catalog")
             continue
         value_ok += 1
         kept += 1
@@ -210,6 +228,8 @@ def enforce_citations(
 
     analysis = dict(analysis)
     analysis["claims"] = filtered
+    if drop_log:
+        analysis["citation_drop_log"] = drop_log
     id_coverage = (kept / total) if total else 0.0
     value_coverage = (value_ok / kept) if kept else (1.0 if not total else 0.0)
     coverage = round(min(id_coverage, value_coverage), 3)

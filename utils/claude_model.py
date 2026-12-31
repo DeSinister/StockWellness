@@ -37,6 +37,8 @@ def extract_message_text(message) -> str:
     parts: list[str] = []
     for block in message.content:
         block_type = getattr(block, "type", None)
+        if block_type == "thinking":
+            continue
         if block_type == "text" and getattr(block, "text", None):
             parts.append(block.text)
         elif block_type is None and getattr(block, "text", None):

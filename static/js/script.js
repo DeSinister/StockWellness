@@ -465,11 +465,24 @@ function displayRecommendation(payload) {
         }
         renderVerdictBlocks(analysis);
         const streetRec = document.getElementById('streetRecommendation');
+        const streetTargetDl = document.getElementById('streetTargetDl');
+        if (withheld && streetTargetDl) {
+            streetTargetDl.hidden = true;
+        } else if (streetTargetDl) {
+            streetTargetDl.hidden = false;
+        }
+        const citeNote = document.getElementById('verdictCiteNote');
+        const hasClaims = (analysis.claims || []).length > 0;
+        if (citeNote) {
+            citeNote.hidden = withheld || !hasClaims;
+        }
         if (streetRec) {
-            const label = companyData.recommendation_display
-                || (companyData.recommendation
-                    ? String(companyData.recommendation).replace(/_/g, ' ')
-                    : 'N/A');
+            const label = withheld
+                ? ''
+                : (companyData.recommendation_display
+                    || (companyData.recommendation
+                        ? String(companyData.recommendation).replace(/_/g, ' ')
+                        : 'N/A'));
             streetRec.textContent = label;
         }
         const priceTargetRange = document.getElementById('priceTargetRange');
@@ -523,11 +536,28 @@ function displayRecommendation(payload) {
                         text += ` Material headlines we expected in risks: ${heads}.`;
                     }
                 }
+                const dropSum =
+                    analysis.citation_drop_summary
+                    || (nr && nr.citation_drop_summary);
+                if (dropSum) {
+                    text += ` ${dropSum}`;
+                }
             } else if (custom) {
                 text = custom;
             } else if (status === 'degraded') {
                 text =
                     'Brief completeness warning: compare section II cited claims with sections III–IV headlines.';
+            }
+            if (
+                status !== 'blocked'
+                && !analysis.verdict_withheld
+                && analysis.citation_drop_summary
+                && !custom
+            ) {
+                text = [text, analysis.citation_drop_summary].filter(Boolean).join(' ');
+            }
+            if (analysis.coverage_limitations) {
+                text = [text, analysis.coverage_limitations].filter(Boolean).join(' ');
             }
             if (text) {
                 gateBanner.textContent = noEmDash(text);
@@ -581,6 +611,12 @@ const EVIDENCE_CHIP_LABELS = {
     'trend.ma_cross': 'Computed · MA cross',
     'trend.alignment': 'Computed · trend alignment',
     'trend.rsi': 'Computed · RSI',
+    'sec.revenue_fy_usd': 'SEC filing · FY revenue',
+    'sec.revenue_latest_q_usd': 'SEC filing · quarter revenue',
+    'sec.revenue_latest_q_yoy_pct': 'SEC filing · quarter revenue YoY',
+    'sec.eps_diluted_fy': 'SEC filing · diluted EPS (FY)',
+    'sec.capex_latest_q_usd': 'SEC filing · quarter capex',
+    'sec.ocf_latest_q_usd': 'SEC filing · quarter operating cash flow',
 };
 
 function humanizeTrendToken(kind, value) {
@@ -711,9 +747,33 @@ function displayDetailedAnalysis(data) {
         riskFactorsList.innerHTML = '';
         fundamentalsGrid.innerHTML = '';
         
-        const claims = (data.analysis && data.analysis.claims) || [];
+        const analysisPayload = data.analysis || {};
+        const withheld = analysisPayload.verdict_withheld === true;
+        const claims = analysisPayload.claims || [];
+        const fallbackFacts = analysisPayload.fallback_facts || [];
         const driverClaims = claims.filter((c) => c.role === 'driver');
         const riskClaims = claims.filter((c) => c.role === 'risk');
+
+        const fallbackBlock = document.getElementById('fallbackFactsBlock');
+        const fallbackList = document.getElementById('fallbackFactsList');
+        const bullRow = document.getElementById('bullBearRow');
+        const bullBlock = document.getElementById('bullCaseBlock');
+        const bearBlock = document.getElementById('bearCaseBlock');
+        if (fallbackList) fallbackList.innerHTML = '';
+        if (fallbackBlock) fallbackBlock.hidden = !(withheld && fallbackFacts.length);
+        if (withheld && fallbackFacts.length && fallbackList) {
+            fallbackFacts.forEach((f, index) => {
+                appendClaimLine(fallbackList, f.text, f.evidence_ids, index);
+            });
+        }
+        const showBullBear = !withheld || driverClaims.length || riskClaims.length;
+        if (bullRow) bullRow.hidden = !showBullBear;
+        if (bullBlock && !driverClaims.length && !(analysisPayload.key_factors || []).length) {
+            bullBlock.hidden = withheld;
+        } else if (bullBlock) bullBlock.hidden = false;
+        if (bearBlock && !riskClaims.length && !(analysisPayload.risks || []).length) {
+            bearBlock.hidden = withheld;
+        } else if (bearBlock) bearBlock.hidden = false;
 
         function appendClaimLine(listEl, text, evidenceIds, index) {
             const li = document.createElement('li');
@@ -739,7 +799,7 @@ function displayDetailedAnalysis(data) {
             data.analysis.key_factors.forEach((factor, index) => {
                 appendClaimLine(keyFactorsList, factor, [], index);
             });
-        } else {
+        } else if (!withheld) {
             keyFactorsList.innerHTML = '<li>No key factors data available</li>';
         }
 
@@ -751,7 +811,7 @@ function displayDetailedAnalysis(data) {
             data.analysis.risks.forEach((risk, index) => {
                 appendClaimLine(riskFactorsList, risk, [], index);
             });
-        } else {
+        } else if (!withheld) {
             riskFactorsList.innerHTML = '<li>No risk factors data available</li>';
         }
         
@@ -801,13 +861,28 @@ function displayDetailedAnalysis(data) {
             const trend = snap.trend || {};
             const stmt = snap.statement_trends || {};
             const snapExtra = data.evidence_snapshot || {};
+            const q = snapExtra.quarterly_summary || {};
+            const qRev =
+                q.revenue_yoy_pct != null
+                    ? `${q.revenue_yoy_pct}%`
+                    : null;
+            const qMargin =
+                q.op_margin_pct != null ? `${q.op_margin_pct}%` : null;
             const evidenceRows = [
                 { label: 'Share price', value: snapExtra.spot_price != null ? `$${snapExtra.spot_price}` : 'N/A' },
                 {
                     label: 'Upside to Street target',
                     value: snapExtra.target_upside_pct != null ? `${snapExtra.target_upside_pct}%` : 'N/A',
                 },
-                { label: 'Revenue YoY', value: stmt.revenue_yoy_pct != null ? `${stmt.revenue_yoy_pct}%` : 'N/A' },
+                {
+                    label: 'Revenue YoY (latest quarter)',
+                    value: qRev != null ? qRev : 'N/A',
+                },
+                {
+                    label: 'Operating margin (latest quarter)',
+                    value: qMargin != null ? qMargin : 'N/A',
+                },
+                { label: 'Revenue YoY (annual filing)', value: stmt.revenue_yoy_pct != null ? `${stmt.revenue_yoy_pct}%` : 'N/A' },
                 { label: 'EPS YoY (statements)', value: stmt.eps_yoy_pct != null ? `${stmt.eps_yoy_pct}%` : 'N/A' },
                 { label: 'Margin trend', value: stmt.margin_direction || 'N/A' },
                 { label: 'RSI (14)', value: trend.rsi_14 != null ? `${trend.rsi_14} (${trend.rsi_label || ''})` : 'N/A' },
@@ -836,11 +911,15 @@ function displayDetailedAnalysis(data) {
             });
             const pegNote = document.getElementById('pegContextNote');
             if (pegNote) {
+                const multiplesNote = analysisPayload.valuation_multiples_note;
                 if (suppressMultiples) {
                     const note =
-                        (data.analysis && data.analysis.valuation_multiples_note) ||
-                        'Trailing P/E and PEG are hidden when investment gains may distort earnings.';
+                        multiplesNote ||
+                        'Trailing P/E and PEG are hidden when other income is a large share of pre-tax earnings.';
                     pegNote.textContent = note;
+                    pegNote.hidden = false;
+                } else if (multiplesNote) {
+                    pegNote.textContent = multiplesNote;
                     pegNote.hidden = false;
                 } else {
                 const peg = snapExtra.peg_ratio;
@@ -849,7 +928,7 @@ function displayDetailedAnalysis(data) {
                 if (peg != null && implied != null && epsYoy != null) {
                     pegNote.textContent =
                         `Yahoo PEG ${peg} with trailing P/E implies ~${implied}% long-term EPS growth. ` +
-                        `Statement EPS YoY (${epsYoy}%) uses the latest two fiscal years — a different basis than PEG.`;
+                        `Statement EPS YoY (${epsYoy}%) uses the latest two fiscal years, a different basis than PEG.`;
                     pegNote.hidden = false;
                 } else {
                     pegNote.hidden = true;
@@ -1596,6 +1675,94 @@ document.head.appendChild(styleElement);
 
 function setupAboutPage() {
     setupAboutScrollSpy();
+    setupAboutGlossary();
+}
+
+function setupAboutGlossary() {
+    const glossNodes = document.querySelectorAll('.sw-gloss');
+    if (!glossNodes.length) return;
+
+    let floater = document.getElementById('swGlossFloater');
+    if (!floater) {
+        floater = document.createElement('div');
+        floater.id = 'swGlossFloater';
+        floater.className = 'sw-gloss-floating';
+        floater.setAttribute('role', 'tooltip');
+        floater.hidden = true;
+        document.body.appendChild(floater);
+    }
+
+    let openGloss = null;
+
+    const hide = () => {
+        floater.hidden = true;
+        if (openGloss) {
+            openGloss.classList.remove('is-open');
+            openGloss = null;
+        }
+    };
+
+    const place = (gloss) => {
+        const tip = gloss.querySelector('.sw-gloss-tip');
+        if (!tip) return;
+        const text = (tip.textContent || '').trim();
+        if (!text) return;
+
+        if (openGloss && openGloss !== gloss) {
+            openGloss.classList.remove('is-open');
+        }
+        openGloss = gloss;
+        gloss.classList.add('is-open');
+
+        floater.textContent = text;
+        floater.hidden = false;
+
+        const rect = gloss.getBoundingClientRect();
+        const margin = 10;
+        const floaterRect = floater.getBoundingClientRect();
+        let top = rect.bottom + margin;
+        let left = rect.left + rect.width / 2 - floaterRect.width / 2;
+
+        left = Math.max(margin, Math.min(left, window.innerWidth - floaterRect.width - margin));
+        if (top + floaterRect.height > window.innerHeight - margin) {
+            top = rect.top - floaterRect.height - margin;
+        }
+        if (top < margin) {
+            top = margin;
+        }
+
+        floater.style.top = `${Math.round(top)}px`;
+        floater.style.left = `${Math.round(left)}px`;
+    };
+
+    glossNodes.forEach((gloss) => {
+        gloss.addEventListener('mouseenter', () => place(gloss));
+        gloss.addEventListener('mouseleave', hide);
+        gloss.addEventListener('focus', () => place(gloss));
+        gloss.addEventListener('blur', hide);
+        gloss.addEventListener('click', (event) => {
+            event.preventDefault();
+            if (openGloss === gloss && !floater.hidden) {
+                hide();
+            } else {
+                place(gloss);
+            }
+        });
+    });
+
+    document.addEventListener('click', (event) => {
+        if (event.target.closest('.sw-gloss') || event.target === floater) return;
+        hide();
+    });
+
+    window.addEventListener(
+        'scroll',
+        () => {
+            if (!openGloss || floater.hidden) return;
+            place(openGloss);
+        },
+        { passive: true }
+    );
 }
 
 function setupAboutScrollSpy() {

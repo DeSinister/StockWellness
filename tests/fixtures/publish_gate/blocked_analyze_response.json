@@ -19,35 +19,34 @@
     "executive_summary": [
       "No rating: this brief did not pass publish checks. Fundamentals and news sections may still be useful for research."
     ],
+    "price_action_view": "",
     "brief_quality_warnings": [
-      "block:leaked_internal_text:macro_view:Cite news.",
+      "block:leaked_internal_text:macro_view:Cite news.,\\bcite\\s+news\\.",
       "block:eps_trailing_forward_gap_unexplained",
       "block:material_company_news_not_in_risks",
       "block:stale_growth_annual_without_quarterly_basis",
-      "degraded:pe_peg_unreliable_investment_gains_unknown",
+      "degraded:pe_distortion_check_incomplete",
       "block:verdict_one_sided_claims"
     ],
-    "price_action_view": "",
-    "suppress_valuation_multiples": true,
     "brief_status": "blocked",
     "publish_block_rules": [
-      "block:leaked_internal_text:macro_view:Cite news.",
+      "block:leaked_internal_text:macro_view:Cite news.,\\bcite\\s+news\\.",
       "block:eps_trailing_forward_gap_unexplained",
       "block:material_company_news_not_in_risks",
       "block:stale_growth_annual_without_quarterly_basis",
       "block:verdict_one_sided_claims"
     ],
     "publish_degrade_rules": [
-      "degraded:pe_peg_unreliable_investment_gains_unknown",
+      "degraded:pe_distortion_check_incomplete",
       "degraded:low_citation_coverage:0.2"
     ],
     "publish_gate_reasons": [
-      "block:leaked_internal_text:macro_view:Cite news.",
+      "block:leaked_internal_text:macro_view:Cite news.,\\bcite\\s+news\\.",
       "block:eps_trailing_forward_gap_unexplained",
       "block:material_company_news_not_in_risks",
       "block:stale_growth_annual_without_quarterly_basis",
       "block:verdict_one_sided_claims",
-      "degraded:pe_peg_unreliable_investment_gains_unknown",
+      "degraded:pe_distortion_check_incomplete",
       "degraded:low_citation_coverage:0.2"
     ],
     "flagged_events": [
@@ -66,11 +65,12 @@
     "change_the_call": "",
     "review_triggers": "",
     "publish_gate_banner": "Some investor-facing text still looked like internal catalog notation, so the buy/hold/sell call and price targets were removed.",
+    "suppress_valuation_multiples": true,
     "verdict_status": "no_rating",
     "no_rating": {
       "headline": "No rating for this brief",
       "plain_english_reason": "Some investor-facing text still looked like internal catalog notation, so the buy/hold/sell call and price targets were removed.",
-      "block_rule": "block:leaked_internal_text:macro_view:Cite news.",
+      "block_rule": "block:leaked_internal_text:macro_view:Cite news.,\\bcite\\s+news\\.",
       "what_was_removed": [
         "BUY / HOLD / SELL call",
         "thesis claims",
@@ -83,7 +83,7 @@
       ],
       "learn_next": "A withheld rating is not a HOLD. No rating means the brief failed its own evidence checks. Educational only \u2014 not financial advice."
     },
-    "valuation_multiples_note": "Trailing P/E and PEG are hidden because investment gains may distort earnings (TTM check)."
+    "valuation_multiples_note": "Trailing P/E and PEG are hidden because other / non-operating income is a material share of pre-tax income (quarterly filing check, threshold 5%)."
   },
   "chart_data": null,
   "evidence_snapshot": {

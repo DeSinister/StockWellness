@@ -4,6 +4,8 @@ from __future__ import annotations
 
 from typing import Any, Dict, List, Optional, Tuple
 
+from .citation_drop_summary import summarize_citation_drops
+
 # Named rules (documented in README / council synthesis)
 BLOCK_PREFIX = "block:"
 DEGRADED_PREFIX = "degraded:"
@@ -69,7 +71,7 @@ def build_no_rating_envelope(block_rules: List[str]) -> Dict[str, Any]:
         ],
         "learn_next": (
             "A withheld rating is not a HOLD. No rating means the brief failed its own "
-            "evidence checks. Educational only — not financial advice."
+            "evidence checks. Educational only, not financial advice."
         ),
     }
 
@@ -150,7 +152,12 @@ def strip_unpublished_verdict(analysis: Dict[str, Any]) -> Dict[str, Any]:
 
 
 _MULTIPLE_SUPPRESS_NOTE = (
-    "Trailing P/E and PEG are hidden because investment gains may distort earnings (TTM check)."
+    "Trailing P/E and PEG are hidden because other / non-operating income is a material "
+    "share of pre-tax income (quarterly filing check, threshold 5%)."
+)
+_INCOMPLETE_DISTORTION_NOTE = (
+    "P/E and PEG are shown; the earnings distortion check could not be completed from "
+    "quarterly filing lines."
 )
 
 
@@ -258,7 +265,8 @@ def apply_publish_gate(
         envelope = build_no_rating_envelope(block_rules)
         out["verdict_status"] = "no_rating"
         out["no_rating"] = envelope
-        out["publish_gate_banner"] = envelope["plain_english_reason"]
+        banner = envelope["plain_english_reason"]
+        out["publish_gate_banner"] = banner
     elif status == "degraded":
         out.pop("no_rating", None)
         out["verdict_status"] = "rated"
@@ -266,12 +274,25 @@ def apply_publish_gate(
             "Brief completeness warning: some tape or valuation multiples may be incomplete. "
             "Read sections II and IV alongside the rating."
         )
-        if out.get("suppress_valuation_multiples"):
-            pass
-        elif any("pe_peg_unreliable" in r for r in degrade_rules):
+        if any("pe_distortion_check_incomplete" in r for r in degrade_rules):
+            out["valuation_multiples_note"] = _INCOMPLETE_DISTORTION_NOTE
+        if any("pe_peg_unreliable_other_income" in r for r in degrade_rules):
             out["suppress_valuation_multiples"] = True
     else:
         out.pop("no_rating", None)
         out["verdict_status"] = "rated"
+
+    drop_summary = summarize_citation_drops(out.get("citation_drop_log") or [])
+    if drop_summary:
+        out["citation_drop_summary"] = drop_summary
+        nr = out.get("no_rating")
+        if isinstance(nr, dict):
+            nr = dict(nr)
+            nr["citation_drop_summary"] = drop_summary
+            out["no_rating"] = nr
+        if out.get("publish_gate_banner"):
+            out["publish_gate_banner"] = (
+                f"{out['publish_gate_banner']} {drop_summary}"
+            )
 
     return out, status

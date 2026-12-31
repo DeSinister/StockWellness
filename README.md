@@ -102,7 +102,7 @@ Council synthesis and follow-ups: `scripts/ARCHITECTURE_COUNCIL_SYNTHESIS.md`.
 2. **Yahoo** — `StockAPI.get_company_info`, 6m chart, 5y history for trends.
 3. **`news_api.fetch_news_bundle`** — company + macro in parallel.
 4. **`build_evidence_pack`** — single catalog + prompt text for the model.
-5. **`LambdaAPILLMClient.get_stock_analysis`** — memo → books → verdict → `enforce_citations` → `apply_grounded_fields` → `attach_brief_quality` → `apply_publish_gate` → withhold scrub.
+5. **`LambdaAPILLMClient.get_stock_analysis`** — memo → books → verdict → `enforce_citations` → `apply_grounded_fields` → `apply_server_valuation_prose` → `attach_brief_quality` → `apply_publish_gate` → withhold scrub.
 6. **Plotly chart** + `evidence_snapshot` for the report grid.
 7. **`sanitize_payload_for_gate`** on the API response (including cache hits) — fail closed on withheld targets/memo leaks.
 
@@ -152,6 +152,8 @@ The evidence pack is the **contract** between data APIs and the LLM.
 | `finnhub.earnings_surprise.*` | Finnhub `/stock/earnings` | Beat/miss computed from **actual vs estimate**; sub‑1.25% → **in-line** to avoid fake “mixed” quarters on rounding. |
 | `news.company.*`, `news.macro.*` | News bundle | Headlines are first-class evidence; macro claims must cite these IDs. |
 | `macro.feed`, `macro.not_live` | News pipeline metadata | When macro is stub/cache, model must not quote live Treasury levels as if refreshed. |
+| `sec.edgar_cik`, `sec.companyfacts_status`, `sec.revenue_*`, `sec.eps_diluted_fy`, `sec.capex_latest_q_usd`, `sec.ocf_latest_q_usd` | `utils/sec_edgar.py` + `utils/sec_companyfacts.py` | **Free** [companyfacts](https://data.sec.gov/api/xbrl/companyfacts/) per CIK (daily file cache under `cache/sec_companyfacts/`). Consolidated **us-gaap** revenue, EPS, capex, OCF — not segment/Azure. Requires `STOCKWELLNESS_SEC_USER_AGENT` with contact email. Smoke: `scripts/test_edgar_api.py`. |
+| `sec.segment_revenue` | Placeholder | Always **not covered** in the brief (see `analysis.coverage_limitations`). |
 
 **Optional Tavily issuer search** (via gaps): Only when guidance/buyback signals are missing from structured data **and** headlines — **at most one** search per run to control cost.
 

@@ -5,6 +5,7 @@ from __future__ import annotations
 from typing import Any, Dict, List, Optional, Tuple
 
 from .evidence_labels import evidence_chip_label
+from .investor_prose import polish_investor_sentence
 
 _TRIGGER_METRICS = frozenset(
     {
@@ -20,6 +21,17 @@ _OP_LABEL = {
     "gt": "above",
     "gte": "at or above",
 }
+
+
+def _macro_feed_label(src: str) -> str:
+    s = (src or "").lower()
+    if s in ("offline_stub", "stub"):
+        return "offline fallback"
+    if "cache" in s or s in ("prior_report", "cached_report"):
+        return "cached headlines"
+    if s in ("none", ""):
+        return "no live feed"
+    return "recent headlines"
 
 
 def macro_view_from_bundle(
@@ -54,11 +66,9 @@ def macro_view_from_bundle(
         title = (art.get("title") or "").strip()
         if title:
             titles.append(title[:140])
-    headline_blob = " · ".join(titles) if titles else "see section IV for articles"
-    return (
-        f"Macro tape ({src}): {headline_blob}. "
-        "Full articles are in section IV; material rate or sector themes should appear in the bear case with source chips."
-    )
+    headline_blob = " · ".join(titles) if titles else "see the Macro news section below"
+    feed = _macro_feed_label(str(src))
+    return polish_investor_sentence(f"Macro backdrop ({feed}): {headline_blob}.")
 
 
 def growth_basis_from_pack(evidence_pack: Dict[str, Any]) -> Dict[str, Any]:
@@ -73,6 +83,7 @@ def growth_basis_from_pack(evidence_pack: Dict[str, Any]) -> Dict[str, Any]:
         "revenue_yoy_quarter_pct": _cat("yahoo.q.revenue_yoy_pct"),
         "eps_yoy_gaap_annual_pct": _cat("yahoo.eps_yoy"),
         "eps_growth_consensus_0y_pct": _cat("yahoo.eps_growth_0y"),
+        "eps_growth_consensus_fy_pct": _cat("yahoo.eps_growth_fy_consensus"),
         "eps_growth_consensus_1y_pct": _cat("yahoo.eps_growth_1y"),
         "quarterly_status": _cat("yahoo.q.status"),
     }
@@ -120,6 +131,9 @@ def valuation_basis_from_pack(
         "eps_current_year_consensus": _cat("yahoo.eps_current_year"),
         "pe_on_current_year_eps": _cat("yahoo.pe_current_year"),
         "eps_forward_year_consensus": _cat("yahoo.forward_eps"),
+        "eps_prior_fiscal_year_gaap": _cat("yahoo.eps_prior_fy_gaap"),
+        "eps_growth_fy_consensus_pct": _cat("yahoo.eps_growth_fy_consensus"),
+        "fiscal_year_timing": _cat("yahoo.fiscal_year_timing"),
         "pe_on_forward_year_eps": company_data.get("forward_pe"),
         "forward_eps_is_yahoo_plus_one_year": True,
         "street_target_mean": company_data.get("target_mean_price"),
@@ -174,12 +188,12 @@ def validate_review_triggers(
         label = evidence_chip_label(metric_id)
         lines.append(
             f"Revisit toward {stance} if {label} is {op_word} {threshold:g} "
-            f"(about {basis} at generation time)."
+            f"(about {basis} when this brief was generated)."
         )
 
     if not lines:
         return [], ""
-    intro = "Judgment-based review points (validated against the evidence catalog), not price targets."
+    intro = "Judgment-based review points, not price targets."
     return kept, intro + " " + " ".join(lines)
 
 
@@ -196,6 +210,11 @@ def apply_grounded_fields(
     out["valuation_basis"] = valuation_basis_from_pack(evidence_pack, company_data)
     out["growth_basis"] = growth_basis_from_pack(evidence_pack)
     out["cash_basis"] = cash_basis_from_pack(evidence_pack)
+    from .coverage_copy import coverage_limitations_for
+
+    out["coverage_limitations"] = coverage_limitations_for(
+        company_data, evidence_pack
+    )
     triggers, prose = validate_review_triggers(
         out.pop("review_triggers", None), evidence_pack
     )
