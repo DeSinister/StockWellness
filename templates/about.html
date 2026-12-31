@@ -162,11 +162,11 @@
                     </li>
                     <li>
                         <strong>Book query plan</strong>
-                        <span>First Claude call outputs up to two semantic search strings for the investing-book corpus (no BUY/HOLD/SELL, no thesis). Issuer Tavily gap search may run earlier for guidance or buyback gaps.</span>
+                        <span>First Claude call outputs book-search query strings only (no BUY/HOLD/SELL, no thesis). Issuer Tavily gap search may run earlier for guidance or buyback gaps.</span>
                     </li>
                     <li>
                         <strong>Book match</strong>
-                        <span>Up to four semantic searches (model queries plus diversified fallbacks), merged and filtered to the best few excerpts. Section V appears when any survive junk filters.</span>
+                        <span>Up to eight semantic searches (model queries plus diversified fallbacks), merged and filtered to the best three excerpts. Section V appears when any survive manifest and junk filters.</span>
                     </li>
                     <li>
                         <strong>Verdict</strong>
@@ -174,7 +174,7 @@
                     </li>
                     <li>
                         <strong>Grounding &amp; publish</strong>
-                        <span>Server valuation prose → citation enforcement → macro/trigger harmonization → brief-quality audit → publish gate → API scrub (withhold targets when required). <code>analysis.cost_trace</code> records tokens and cache hits.</span>
+                        <span>Citation enforcement → server macro/triggers/valuation prose → brief-quality audit (copy scrubs) → executive sync → publish gate → API scrub (withhold targets when required). <code>analysis.cost_trace</code> records tokens and cache hits.</span>
                     </li>
                 </ol>
 

@@ -42,9 +42,9 @@ flowchart TD
   G --> I
   H --> I
   I --> J[enforce_citations]
-  J --> K[apply_grounded_fields]
-  K --> M[brief_quality audit]
-  M --> N[publish_gate]
+  J --> K[apply_grounded_fields + valuation prose]
+  K --> M[brief_quality + executive sync]
+  M --> N[publish_gate + API scrub]
   N --> L[JSON + UI]
   B -->|hit same day + schema| L
 ```
@@ -124,7 +124,7 @@ Operator-facing architecture: this README, `/about`, and `utils/llm_client_lambd
 2. **Yahoo** — `StockAPI.get_company_info`, 6m chart, 5y history for trends.
 3. **`news_api.fetch_news_bundle`** — company + macro in parallel.
 4. **`build_evidence_pack`** — single catalog + prompt text for the model.
-5. **`LambdaAPILLMClient.get_stock_analysis`** — book-query pass → RAG → verdict (full evidence catalog) → `enforce_citations` → `apply_grounded_fields` → `apply_server_valuation_prose` → `attach_brief_quality` → `apply_publish_gate` → withhold scrub.
+5. **`LambdaAPILLMClient.get_stock_analysis`** — book-query pass → RAG → verdict (full catalog fan-in) → `enforce_citations` → `attach_fallback_facts` → `apply_grounded_fields` → `apply_server_valuation_prose` → `attach_brief_quality` (includes `claim_sanitize` / `data_consistency` scrubs) → `harmonize_executive_summary` → `attach_recommendation_tie_back` → `apply_publish_gate` → `scrub_withheld_analysis` when blocked.
 6. **Plotly chart** + `evidence_snapshot` for the report grid.
 7. **`sanitize_payload_for_gate`** on the API response (including cache hits) — fail closed on withheld targets/memo leaks.
 
@@ -287,8 +287,9 @@ Macro stub/cache: use `macro.not_live` in the catalog; do not treat placeholder 
 | Decision | Why |
 |----------|-----|
 | **Semantic search over six investing books on S3** | Teaches *principles* (margin of safety, etc.), not ticker-specific forecasts. |
-| **`is_junk_book_chunk` / TOC filters** | RAG was surfacing copyright pages and tables of contents. |
-| **`data/book_rag_manifest.json`** | Per-excerpt filler blocklist (ids + text fingerprints) from `scripts/build_book_rag_manifest.py`; retrieval hits in the list are dropped. |
+| **`data/book_rag_manifest.json` + `utils/book_excerpt_editorial.py`** | Offline-built filler blocklist (ids + fingerprints); `is_listed_filler_excerpt` drops known front-matter at retrieve time. |
+| **`is_junk_book_chunk` + substantive score** | Runtime safety net for TOC/dedication patterns not yet in the manifest; One Up on Wall Street exempt from junk heuristics (PDF encoding). |
+| **`BOOK_QUERY_MAX` / `BOOK_EXCERPT_MAX` (8 / 3)** | More semantic queries widen the candidate pool; UI still shows at most three excerpts. |
 | **Section V hidden when `literature_visible` is false** | Empty book UI erodes trust. |
 
 Deploy details: `LAMBDA_DEPLOYMENT.md`.
@@ -320,6 +321,9 @@ Deploy details: `LAMBDA_DEPLOYMENT.md`.
 | `NEWSDATA_COOLDOWN_HOURS` | After rate limit, skip NewsData locally (default 48) |
 | `STOCKWELLNESS_SEMANTIC_API_URL` | Book RAG API Gateway override |
 | `STOCKWELLNESS_ENV_FILE` | Optional path to `.env` (local/dev) |
+| `STOCKWELLNESS_CACHE_DIR` | Disk path for analyze cache (required on Render if you rely on TTL hits) |
+| `STOCKWELLNESS_DAILY_FRESH_CAP` | Optional UTC-day cap on uncached LLM runs (abuse guard) |
+| `STOCKWELLNESS_SEC_USER_AGENT` | Contact string for `data.sec.gov` companyfacts (required for SEC rows in catalog) |
 | `SECRET_KEY` | Flask secret (required in production) |
 
 **Render note:** Set `NEWS_SKIP_NEWSDATA=1` while NewsData quota is exhausted; ephemeral disk does not preserve `news_api_state.json` reliably.
@@ -371,13 +375,15 @@ scripts/run_local.sh   # Local runner helper
 | Quarterly FCF/capex (core `yahoo.q.*`) | **Shipped** (`utils/quarterly_facts.py`); segment/Azure still headline-only |
 | Multi-agent debate on every run | **Offline only** — `scripts/AGENT_COUNCIL.md` |
 
-**Publish `block:*` rules** (see `utils/brief_quality.py`, `scripts/test_publish_gate_fixtures.py`):
+**Publish `block:*` rules** (non-exhaustive; full set in `utils/brief_quality.py`, fixtures in `scripts/test_publish_gate_fixtures.py`):
 
 - `block:leaked_internal_text` — `news.*`, `yahoo.*`, “Cite” in user-visible fields  
 - `block:eps_trailing_forward_gap_unexplained` — trailing EPS >12% above forward or current-year consensus  
 - `block:company_news_unscreened` — stub/failed company feed; cannot run material-news checks  
 - `block:material_company_news_not_in_risks` — material headline must be cited by a **risk** claim on that `news.company.N` ID **that addresses the event** (not an unrelated sentence with the same ID)  
 - `block:stale_growth_annual_without_quarterly_basis` — claim cites annual YoY while `yahoo.q.*` exists  
+- `block:fcf_*_mismatch` / `block:capex_risk_without_figure` — one canonical FCF/capex story across grid, prose, and claims  
+- `block:unformatted_large_number_in_copy` / `block:developer_wording_in_investor_copy` — no raw catalog floats or internal gate messages in UI text  
 - `block:no_cited_claims` — citation gate removed everything  
 - `block:verdict_one_sided_claims` — rating present but missing a cited `driver` or `risk` claim  
 
@@ -389,7 +395,7 @@ Blocked briefs: `recommendation: null`, `verdict_withheld: true`, targets omitte
 
 | Non-goal | Reason |
 |----------|--------|
-| Live SEC filing parser per run | Cost/complexity; Yahoo + Finnhub cover demo-grade fundamentals. |
+| Per-run 8-K / Exhibit 99.1 narrative parser | Cost/complexity; consolidated **companyfacts** + Yahoo/Finnhub cover demo-grade fundamentals (no segment/Azure line items). |
 | Open-web verification on every number | Expensive verifier pattern; we ground on **pack + citations**, not 50 URLs per ticker. |
 | Chat / multi-turn | Product is a **single brief** artifact. |
 | Personalized portfolio advice | Educational disclaimer; no account or holdings model. |
