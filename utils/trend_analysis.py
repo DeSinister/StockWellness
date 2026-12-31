@@ -229,6 +229,12 @@ def compute_trend_block(
     return {
         "available": True,
         "last_close": current,
+        # Aliases used by valuation prose and UI grids (ret_* is canonical from compute).
+        "return_1m_pct": ret_1m,
+        "return_3m_pct": ret_3m,
+        "return_1y_pct": total_1y_return,
+        "vs_spy_3m_pct": rel_3m,
+        "vs_spy_1y_pct": rel_1y,
         "summary": "; ".join(summary_parts),
         "short_regime": short_regime,
         "mid_regime": mid_regime,

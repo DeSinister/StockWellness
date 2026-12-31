@@ -167,6 +167,7 @@ def attach_recommendation_tie_back(
     analysis: Dict[str, Any],
     *,
     symbol: str = "",
+    evidence_pack: Dict[str, Any] | None = None,
 ) -> Dict[str, Any]:
     """
     Tie BUY/HOLD/SELL to the published brief (macro, tape, valuation, thesis balance).
@@ -180,7 +181,21 @@ def attach_recommendation_tie_back(
         return out
 
     from_model = str(out.get("recommendation_rationale") or "").strip()
-    if from_model and _mentions_rating(from_model, rec) and not _too_numeric(from_model):
+    reject_model = False
+    if evidence_pack:
+        from .data_consistency import (
+            false_missing_in_text,
+            scrub_false_missing_data_narrative,
+        )
+
+        from_model = scrub_false_missing_data_narrative(from_model, evidence_pack)
+        reject_model = false_missing_in_text(from_model, evidence_pack)
+    if (
+        from_model
+        and _mentions_rating(from_model, rec)
+        and not _too_numeric(from_model)
+        and not reject_model
+    ):
         rationale = from_model
     else:
         rationale = _compose_report_rationale(out, rec=rec, symbol=symbol)

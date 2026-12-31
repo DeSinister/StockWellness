@@ -20,6 +20,12 @@ _EVIDENCE_CHIP: Dict[str, str] = {
     "yahoo.q.op_margin_pct": "Yahoo · quarter op margin",
     "yahoo.q.fcf": "Yahoo · quarter free cash flow",
     "yahoo.q.capex": "Yahoo · quarter capex",
+    "yahoo.q.fcf_ttm": "Yahoo · trailing four-quarter FCF",
+    "yahoo.q.other_income_ttm": "Yahoo · other income (TTM)",
+    "yahoo.q.investment_gains_ttm": "Yahoo · investment gains (TTM)",
+    "yahoo.q.investment_gains": "Yahoo · investment gains (quarter)",
+    "yahoo.eps_growth_0y": "Yahoo · EPS growth (trailing basis)",
+    "yahoo.eps_bridge": "Yahoo · EPS trailing vs consensus",
     "yahoo.pe_current_year": "Yahoo · P/E (current-year EPS)",
     "yahoo.forward_pe_context": "Forward P/E basis",
     "yahoo.price_to_book": "Yahoo · price/book",
@@ -78,7 +84,11 @@ def evidence_chip_label(eid: str) -> str:
         return "Investing book excerpt"
     if eid.startswith("web."):
         return "Issuer web search"
-    return eid.replace("_", " ")
+    if eid.startswith("yahoo."):
+        return "Yahoo · filing or quote"
+    if eid.startswith("sec."):
+        return "SEC filing"
+    return "Cited source"
 
 
 def humanize_trend_field(key: str, value: Any) -> str:

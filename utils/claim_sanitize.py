@@ -22,8 +22,13 @@ def strip_embedded_evidence_ids(text: str) -> str:
     return out.strip(" .,;")
 
 
-def polish_visible_investor_copy(analysis: Dict[str, Any]) -> Dict[str, Any]:
+def polish_visible_investor_copy(
+    analysis: Dict[str, Any],
+    evidence_pack: Dict[str, Any] | None = None,
+) -> Dict[str, Any]:
     """Strip catalog tokens from all investor-visible analysis fields before quality gates."""
+    from .data_consistency import scrub_false_missing_data_narrative
+
     out = dict(analysis)
     for key in (
         "macro_view",
@@ -36,16 +41,35 @@ def polish_visible_investor_copy(analysis: Dict[str, Any]) -> Dict[str, Any]:
     ):
         if out.get(key):
             blob = strip_embedded_evidence_ids(str(out[key]))
-            out[key] = format_raw_large_numbers(blob)
+            blob = format_raw_large_numbers(blob)
+            if evidence_pack is not None:
+                blob = scrub_false_missing_data_narrative(blob, evidence_pack)
+            out[key] = blob
     for list_key in ("executive_summary", "key_factors", "risks"):
         items = out.get(list_key)
         if isinstance(items, list):
-            out[list_key] = [
-                strip_embedded_evidence_ids(str(x)) for x in items if str(x).strip()
-            ]
+            polished_items = []
+            for x in items:
+                blob = strip_embedded_evidence_ids(str(x))
+                if evidence_pack is not None:
+                    blob = scrub_false_missing_data_narrative(blob, evidence_pack)
+                if blob.strip():
+                    polished_items.append(blob)
+            out[list_key] = polished_items
     claims = out.get("claims")
     if isinstance(claims, list):
-        out["claims"] = sanitize_claims_for_display(claims)
+        scrubbed: List[Dict[str, Any]] = []
+        for row in claims:
+            if not isinstance(row, dict):
+                continue
+            c = dict(row)
+            if c.get("text"):
+                blob = strip_embedded_evidence_ids(str(c["text"]))
+                if evidence_pack is not None:
+                    blob = scrub_false_missing_data_narrative(blob, evidence_pack)
+                c["text"] = blob
+            scrubbed.append(c)
+        out["claims"] = scrubbed
     return out
 
 
@@ -74,6 +98,120 @@ def format_raw_large_numbers(text: str) -> str:
     return _RAW_BIG_NUM.sub(repl, str(text or ""))
 
 
+def _cat_float(evidence_pack: Dict[str, Any], eid: str):
+    for row in evidence_pack.get("catalog") or []:
+        if row.get("id") == eid:
+            try:
+                return float(row.get("value"))
+            except (TypeError, ValueError):
+                return None
+    return None
+
+
+def _format_usd_billions(val: float) -> str:
+    from .valuation_prose import _format_usd_billions
+
+    return _format_usd_billions(val)
+
+
+def ensure_fcf_capex_risk_claim(
+    analysis: Dict[str, Any],
+    evidence_pack: Dict[str, Any],
+) -> Dict[str, Any]:
+    """Bear claim with cited capex and latest FCF when both exist but no risk line covers cash."""
+    from .cash_flow_canonical import catalog_fcf_values, format_fcf_for_prose
+
+    fcf_q, fcf_ttm = catalog_fcf_values(evidence_pack)
+    capex = _cat_float(evidence_pack, "yahoo.q.capex")
+    if capex is None or (fcf_q is None and fcf_ttm is None):
+        return analysis
+    cap_s = _format_usd_billions(capex)
+    fcf_val = fcf_q if fcf_q is not None else fcf_ttm
+    fcf_s = format_fcf_for_prose(fcf_val)
+    eids = ["yahoo.q.capex"]
+    if fcf_q is not None:
+        eids.append("yahoo.q.fcf")
+    else:
+        eids.append("yahoo.q.fcf_ttm")
+
+    for row in analysis.get("claims") or []:
+        if str(row.get("role") or "").lower() != "risk":
+            continue
+        ids = {str(x) for x in (row.get("evidence_ids") or [])}
+        text = str(row.get("text") or "")
+        if ids & {"yahoo.q.fcf", "yahoo.q.fcf_ttm", "yahoo.q.capex"} and cap_s in text and fcf_s in text:
+            return analysis
+
+    out = dict(analysis)
+    claims = list(out.get("claims") or [])
+    flow = "outflow" if float(fcf_val) < 0 else "inflow"
+    claims.append(
+        {
+            "role": "risk",
+            "text": (
+                f"Heavy capital spending (about {cap_s} in the latest quarter) can pressure "
+                f"free cash flow; latest quarter FCF is already about {fcf_s} (net cash {flow})."
+            ),
+            "evidence_ids": eids,
+        }
+    )
+    out["claims"] = claims
+    return out
+
+
+def scrub_incompatible_growth_momentum(
+    analysis: Dict[str, Any],
+    evidence_pack: Dict[str, Any],
+) -> Dict[str, Any]:
+    """Do not describe GAAP YoY and consensus forward growth as accelerating or slowing."""
+    g_next = _cat_float(evidence_pack, "yahoo.eps_growth_1y")
+    if g_next is None:
+        return analysis
+    out = dict(analysis)
+    claims_out: List[Dict[str, Any]] = []
+    for row in out.get("claims") or []:
+        if not isinstance(row, dict):
+            continue
+        c = dict(row)
+        text = str(c.get("text") or "")
+        if not _GROWTH_MOMENTUM.search(text):
+            claims_out.append(c)
+            continue
+        ids = {str(x) for x in (c.get("evidence_ids") or [])}
+        mixed_basis = bool(
+            ids & {"yahoo.eps_yoy", "yahoo.eps_growth_0y", "yahoo.eps_prior_fy_gaap"}
+            and ids & {"yahoo.eps_growth_1y", "yahoo.forward_eps", "yahoo.eps_current_year"}
+        )
+        if not mixed_basis and not (
+            ids & {"yahoo.eps_yoy", "yahoo.eps_growth_0y"} and _GROWTH_MOMENTUM.search(text)
+        ):
+            claims_out.append(c)
+            continue
+        c["text"] = (
+            f"Next-year consensus implies about {g_next:.1f}% EPS growth versus "
+            f"the current-year consensus (not GAAP statement year-over-year growth)."
+        )
+        c["evidence_ids"] = ["yahoo.eps_growth_1y", "yahoo.eps_current_year", "yahoo.forward_eps"]
+        claims_out.append(c)
+    out["claims"] = claims_out
+    fields = ("valuation_view", "price_action_view", "recommendation_rationale")
+    for key in fields:
+        blob = str(out.get(key) or "")
+        if _GROWTH_MOMENTUM.search(blob):
+            out[key] = re.sub(
+                r"[^.!?]*\baccelerat[^.!?]*[.!?]",
+                "",
+                blob,
+                flags=re.I,
+            ).strip()
+    return out
+
+
+_GROWTH_MOMENTUM = re.compile(
+    r"\baccelerat(?:e|ed|ing)|\bdecelerat(?:e|ed|ing)|\bslow(?:ing|ed)\b", re.I
+)
+
+
 def strengthen_fcf_risk_claims(
     analysis: Dict[str, Any],
     evidence_pack: Dict[str, Any],
@@ -98,6 +236,11 @@ def strengthen_fcf_risk_claims(
             claims_out.append(c)
             continue
         parts = [text.rstrip(" .")]
+        capex = _cat_float(evidence_pack, "yahoo.q.capex")
+        if capex is not None and _format_usd_billions(capex) not in text:
+            parts.append(
+                f"Latest quarter capital spending is about {_format_usd_billions(capex)}."
+            )
         if fcf_q is not None and format_fcf_for_prose(fcf_q) not in text:
             flow = "outflow" if float(fcf_q) < 0 else "inflow"
             parts.append(

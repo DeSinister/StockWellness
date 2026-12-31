@@ -11,7 +11,7 @@ const appState = {
     loadingSteps: [
         'Fetching market data and price history…',
         'Loading company news (Finnhub) and macro context (Tavily)…',
-        'Building evidence pack and research memo…',
+        'Building evidence pack and book search…',
         'Matching books and synthesizing verdict…'
     ],
     currentStep: 0,
@@ -732,6 +732,12 @@ const EVIDENCE_CHIP_LABELS = {
     'yahoo.q.op_margin_pct': 'Yahoo · quarter op margin',
     'yahoo.q.fcf': 'Yahoo · quarter free cash flow',
     'yahoo.q.capex': 'Yahoo · quarter capex',
+    'yahoo.q.fcf_ttm': 'Yahoo · trailing four-quarter FCF',
+    'yahoo.q.other_income_ttm': 'Yahoo · other income (TTM)',
+    'yahoo.q.investment_gains_ttm': 'Yahoo · investment gains (TTM)',
+    'yahoo.q.investment_gains': 'Yahoo · investment gains (quarter)',
+    'yahoo.eps_growth_0y': 'Yahoo · EPS growth (trailing basis)',
+    'yahoo.eps_bridge': 'Yahoo · EPS trailing vs consensus',
     'yahoo.pe_current_year': 'Yahoo · P/E (current year)',
     'yahoo.forward_pe_context': 'Yahoo · forward P/E basis',
     'yahoo.margin_direction': 'Yahoo · margin trend (annual)',
@@ -777,7 +783,9 @@ function formatEvidenceChips(ids) {
         if (id.startsWith('news.macro.')) return `Macro headline ${id.split('.').pop()}`;
         if (id.startsWith('finnhub.')) return 'Finnhub · earnings';
         if (id.startsWith('book.')) return 'Book excerpt';
-        return id.replace(/_/g, ' ');
+        if (id.startsWith('yahoo.')) return 'Yahoo · filing or quote';
+        if (id.startsWith('sec.')) return 'SEC filing';
+        return 'Cited source';
     });
 }
 

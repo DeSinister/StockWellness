@@ -53,6 +53,18 @@ _BLOCK_LEAD = {
         "We could not publish our rating because EPS growth used filed GAAP as a base "
         "without noting investment-income distortion on this name."
     ),
+    "false_missing_data_contradiction": (
+        "We could not publish our rating because the narrative said key data were missing "
+        "even though price or cash-flow figures appear in this brief."
+    ),
+    "growth_acceleration_on_incompatible_bases": (
+        "We could not publish our rating because earnings growth was described as "
+        "accelerating or slowing across incompatible GAAP and consensus bases."
+    ),
+    "regulatory_risk_not_in_headline": (
+        "We could not publish our rating because a risk line cited a headline as regulatory "
+        "when the article did not support that framing."
+    ),
 }
 
 

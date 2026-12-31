@@ -171,6 +171,71 @@ _DEV_PROSE = re.compile(
 )
 
 
+def audit_false_missing_data_claims(
+    analysis: Dict[str, Any],
+    evidence_pack: Dict[str, Any],
+) -> List[str]:
+    from .data_consistency import false_missing_in_text
+
+    for field, blob in _visible_analysis_strings(analysis):
+        if false_missing_in_text(blob, evidence_pack):
+            return ["block:false_missing_data_contradiction"]
+    return []
+
+
+def audit_growth_acceleration_language(
+    analysis: Dict[str, Any],
+    evidence_pack: Dict[str, Any],
+) -> List[str]:
+    from .data_consistency import _GROWTH_MOMENTUM
+
+    mismatch = _eps_growth_basis_mismatch_active(evidence_pack)
+    gaap_momentum_claim = False
+    for c in analysis.get("claims") or []:
+        ids = {str(x) for x in (c.get("evidence_ids") or [])}
+        if ids & {"yahoo.eps_yoy", "yahoo.eps_growth_0y"} and _GROWTH_MOMENTUM.search(
+            str(c.get("text") or "")
+        ):
+            gaap_momentum_claim = True
+            break
+    if not mismatch and not gaap_momentum_claim:
+        return []
+    for field, blob in _visible_analysis_strings(analysis):
+        if _GROWTH_MOMENTUM.search(blob or ""):
+            return ["block:growth_acceleration_on_incompatible_bases"]
+    return []
+
+
+def audit_regulatory_risk_overreach(
+    analysis: Dict[str, Any],
+    news_bundle: Dict[str, Any],
+) -> List[str]:
+    from .data_consistency import _REGULATORY_CLAIM, _REGULATORY_HEADLINE
+
+    articles = list(news_bundle.get("company_news") or [])[:5]
+    for c in analysis.get("claims") or []:
+        if str(c.get("role") or "").lower() != "risk":
+            continue
+        text = str(c.get("text") or "")
+        if not _REGULATORY_CLAIM.search(text):
+            continue
+        for eid in c.get("evidence_ids") or []:
+            sid = str(eid)
+            if not sid.startswith("news.company."):
+                continue
+            try:
+                idx = int(sid.rsplit(".", 1)[-1])
+            except ValueError:
+                continue
+            if idx >= len(articles):
+                continue
+            art = articles[idx]
+            blob = f"{art.get('title', '')} {art.get('description', '')}"
+            if not _REGULATORY_HEADLINE.search(blob):
+                return ["block:regulatory_risk_not_in_headline"]
+    return []
+
+
 def audit_developer_wording(analysis: Dict[str, Any]) -> List[str]:
     for field, blob in _visible_analysis_strings(analysis):
         if _DEV_PROSE.search(blob or ""):
@@ -479,12 +544,16 @@ def attach_brief_quality(
 ) -> Dict[str, Any]:
     from .claim_sanitize import (
         apply_eps_distortion_framing,
+        ensure_fcf_capex_risk_claim,
         polish_visible_investor_copy,
+        scrub_incompatible_growth_momentum,
         strengthen_fcf_risk_claims,
     )
 
-    out = polish_visible_investor_copy(dict(analysis))
+    out = polish_visible_investor_copy(dict(analysis), evidence_pack=evidence_pack)
+    out = scrub_incompatible_growth_momentum(out, evidence_pack)
     out = apply_eps_distortion_framing(out, evidence_pack)
+    out = ensure_fcf_capex_risk_claim(out, evidence_pack)
     out = strengthen_fcf_risk_claims(out, evidence_pack)
     warnings: List[str] = []
     warnings.extend(audit_user_facing_analysis(out))
@@ -503,6 +572,9 @@ def attach_brief_quality(
     warnings.extend(audit_distorted_gaap_growth_framing(out, evidence_pack))
     warnings.extend(audit_fcf_consistency(out, evidence_pack))
     warnings.extend(audit_developer_wording(out))
+    warnings.extend(audit_false_missing_data_claims(out, evidence_pack))
+    warnings.extend(audit_growth_acceleration_language(out, evidence_pack))
+    warnings.extend(audit_regulatory_risk_overreach(out, news_bundle))
     warnings.extend(audit_raw_large_numbers(out))
     warnings.extend(audit_executive_peer_performance(out))
     warnings.extend(audit_review_trigger_sell_path(out))

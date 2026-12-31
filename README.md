@@ -102,7 +102,7 @@ Council synthesis and follow-ups: `scripts/ARCHITECTURE_COUNCIL_SYNTHESIS.md`.
 2. **Yahoo** — `StockAPI.get_company_info`, 6m chart, 5y history for trends.
 3. **`news_api.fetch_news_bundle`** — company + macro in parallel.
 4. **`build_evidence_pack`** — single catalog + prompt text for the model.
-5. **`LambdaAPILLMClient.get_stock_analysis`** — memo → books → verdict → `enforce_citations` → `apply_grounded_fields` → `apply_server_valuation_prose` → `attach_brief_quality` → `apply_publish_gate` → withhold scrub.
+5. **`LambdaAPILLMClient.get_stock_analysis`** — book-query pass → RAG → verdict (full evidence catalog) → `enforce_citations` → `apply_grounded_fields` → `apply_server_valuation_prose` → `attach_brief_quality` → `apply_publish_gate` → withhold scrub.
 6. **Plotly chart** + `evidence_snapshot` for the report grid.
 7. **`sanitize_payload_for_gate`** on the API response (including cache hits) — fail closed on withheld targets/memo leaks.
 
@@ -205,9 +205,9 @@ Macro stub/cache: use `macro.not_live` in the catalog; do not treat placeholder 
 
 | Stage | Output | Why split |
 |-------|--------|-----------|
-| **Research memo** | Observations + `book_queries` (no BUY/HOLD/SELL) | Forces “what we know” before recommendation; reduces verdict hallucination. |
-| **Book RAG** | ≤2 Lambda queries from memo | Principle support only — books don’t set price targets. |
-| **Verdict** | Recommendation, views, **`claims[]`**, **`review_triggers[]`** | Claims are the thesis; triggers are structured for validation. |
+| **Book query pass** | `book_queries` only (no BUY/HOLD/SELL) | Cheap semantic plan for investing-book RAG; not a thesis. |
+| **Book RAG** | ≤2 Lambda queries | Principle support only — books don’t set price targets. |
+| **Verdict** | Full **`prompt_text`** catalog + headlines → recommendation, **`claims[]`**, **`review_triggers[]`** | One authoritative fact surface for rating and triggers. |
 
 | Decision | Why |
 |----------|-----|
