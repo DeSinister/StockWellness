@@ -805,6 +805,12 @@ function renderVerdictBlocks(analysis) {
     if (Array.isArray(summary) && summary.length) {
         const ul = document.createElement('ul');
         ul.className = 'sw-verdict-summary';
+        if (rationale) {
+            const cap = document.createElement('p');
+            cap.className = 'sw-verdict-summary-label';
+            cap.textContent = 'Additional context';
+            root.appendChild(cap);
+        }
         summary.slice(0, 3).forEach((line) => {
             const li = document.createElement('li');
             li.textContent = noEmDash(line);

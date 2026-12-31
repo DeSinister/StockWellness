@@ -79,23 +79,88 @@ def harmonize_executive_summary(analysis: Dict[str, Any]) -> Dict[str, Any]:
 _VALID_REC = frozenset({"BUY", "HOLD", "SELL"})
 
 
-def _first_claim_text(claims: List[dict], role: str) -> str:
-    want = role.lower()
-    for row in claims:
-        if str(row.get("role") or "").lower() != want:
-            continue
-        text = str(row.get("text") or "").strip()
-        if text:
-            return text
-    return ""
-
-
 def _mentions_rating(text: str, rec: str) -> bool:
     blob = str(text or "").upper()
     r = rec.upper()
     if re.search(rf"\b{r}\b", blob):
         return True
-    return f"OUR {r}" in blob or f"RATE {r}" in blob
+    return f"OUR {r}" in blob
+
+
+def _first_sentence(text: str, *, limit: int = 260) -> str:
+    blob = str(text or "").strip()
+    if not blob:
+        return ""
+    parts = re.split(r"(?<=[.!?])\s+", blob)
+    sentence = parts[0] if parts else blob
+    if len(sentence) > limit:
+        sentence = sentence[: limit - 1].rsplit(" ", 1)[0] + "…"
+    return sentence
+
+
+def _too_numeric(text: str) -> bool:
+    blob = str(text or "")
+    if not blob.strip():
+        return True
+    digits = sum(1 for c in blob if c.isdigit())
+    return digits / len(blob) > 0.12
+
+
+def _thesis_bridge(rec: str, claims: List[dict]) -> str:
+    roles = {str(c.get("role") or "").lower() for c in claims}
+    if "driver" not in roles and "risk" not in roles:
+        return ""
+    if rec == "BUY":
+        return (
+            "The cited drivers in section I outweigh the listed risks on the evidence in this brief."
+        )
+    if rec == "SELL":
+        return (
+            "The cited risks in section I outweigh the listed drivers on the evidence in this brief."
+        )
+    return (
+        "Section I lists both supporting drivers and offsets; taken with valuation, tape, and macro "
+        "below, that mix supports a neutral stance rather than a strong add or exit."
+    )
+
+
+def _compose_report_rationale(
+    analysis: Dict[str, Any],
+    *,
+    rec: str,
+    symbol: str,
+) -> str:
+    sym = (symbol or "").strip().upper()
+    sym_bit = f"{sym} " if sym else ""
+    claims = analysis.get("claims") or []
+    parts = [
+        f"Our {rec} on {sym_bit}follows from the full brief, not a single metric.",
+        _thesis_bridge(rec, claims),
+        _first_sentence(analysis.get("macro_view")),
+        _first_sentence(analysis.get("price_action_view")),
+        _first_sentence(analysis.get("valuation_view")),
+    ]
+    lit = str(analysis.get("literature_note") or "").strip()
+    if analysis.get("literature_matched") and lit:
+        parts.append(_first_sentence(lit))
+    body = " ".join(p for p in parts if p and str(p).strip())
+    return body.strip()
+
+
+def _collapse_ws(text: str) -> str:
+    return re.sub(r"\s+", " ", str(text or "").strip().lower())
+
+
+def _near_duplicate(a: str, b: str) -> bool:
+    na, nb = _collapse_ws(a), _collapse_ws(b)
+    if not na or not nb:
+        return False
+    if na == nb or na in nb or nb in na:
+        return True
+    shorter, longer = (na, nb) if len(na) <= len(nb) else (nb, na)
+    if len(shorter) >= 72 and longer.startswith(shorter[:72]):
+        return True
+    return False
 
 
 def attach_recommendation_tie_back(
@@ -104,7 +169,7 @@ def attach_recommendation_tie_back(
     symbol: str = "",
 ) -> Dict[str, Any]:
     """
-    Link BUY/HOLD/SELL to cited driver/risk claims in prose users can search and skim.
+    Tie BUY/HOLD/SELL to the published brief (macro, tape, valuation, thesis balance).
     """
     out = dict(analysis)
     if out.get("verdict_withheld"):
@@ -114,29 +179,24 @@ def attach_recommendation_tie_back(
     if rec not in _VALID_REC:
         return out
 
-    claims = out.get("claims") or []
-    driver = _first_claim_text(claims, "driver")
-    risk = _first_claim_text(claims, "risk")
-    sym = (symbol or "").strip().upper()
-    name = f"{sym} " if sym else ""
-
-    rationale = f"Our {rec} rating on {name}rests on cited fundamentals and headlines."
-    if driver:
-        rationale += f" Supporting case: {driver}"
-    if risk:
-        rationale += f" Main offset: {risk}"
-    out["recommendation_rationale"] = rationale.strip()
-
-    lead = f"Our {rec} view (6–18 month horizon)"
-    if driver:
-        lead += f": {driver}"
+    from_model = str(out.get("recommendation_rationale") or "").strip()
+    if from_model and _mentions_rating(from_model, rec) and not _too_numeric(from_model):
+        rationale = from_model
     else:
-        lead += " reflects the cited evidence below."
-    if risk:
-        lead += f" Key risk to the call: {risk}"
+        rationale = _compose_report_rationale(out, rec=rec, symbol=symbol)
+    out["recommendation_rationale"] = rationale
 
-    summary = [str(x).strip() for x in (out.get("executive_summary") or []) if str(x).strip()]
-    if not summary or not _mentions_rating(summary[0], rec):
-        summary.insert(0, lead)
+    claims = out.get("claims") or []
+    dedupe_against = [rationale] + [
+        str(c.get("text") or "").strip() for c in claims if c.get("text")
+    ]
+    summary: List[str] = []
+    for line in out.get("executive_summary") or []:
+        text = str(line or "").strip()
+        if not text:
+            continue
+        if any(_near_duplicate(text, other) for other in dedupe_against if other):
+            continue
+        summary.append(text)
     out["executive_summary"] = summary[:3]
     return out

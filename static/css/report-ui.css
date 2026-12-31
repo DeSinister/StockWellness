@@ -782,6 +782,15 @@ h1, h2, h3, .sw-brief-headline { font-family: var(--sw-serif); font-weight: 600;
 
 .sw-verdict-blocks { margin: 0 0 1.25rem; max-width: var(--sw-measure); }
 
+.sw-verdict-summary-label {
+    margin: 0 0 0.35rem;
+    font-size: 0.82rem;
+    font-weight: 600;
+    letter-spacing: 0.04em;
+    text-transform: uppercase;
+    color: var(--sw-muted, #64748b);
+}
+
 .sw-verdict-summary {
     margin: 0 0 1.25rem;
     padding: 0;
