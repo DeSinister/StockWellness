@@ -369,8 +369,10 @@ INSTRUCTIONS:
 - Treat Finnhub "inline" quarters as in-line, not a miss; do not call results "mixed" unless at least one clear beat and one clear miss.
 - If MACRO HEADLINES above are non-empty, include exactly one risk claim citing news.macro.0 (or .1).
 - If company headlines mention legal, margins, memory, or costs, one risk claim must cite news.company.*.
-- executive_summary: up to 3 short bullets (6–18 month horizon). Add angles not repeated in driver/risk claims
-  (valuation, price action, macro). Do not restate the full driver or risk claim text; recommendation_rationale is filled server-side.
+- recommendation_rationale: 2–4 sentences. State BUY/HOLD/SELL and explain how valuation, price action, macro/headlines,
+  and the balance of driver vs risk claims fit together over a 6–18 month owner horizon. Interpret; do not recite EPS tables or claim text verbatim.
+- executive_summary: up to 3 short bullets (6–18 month horizon). Add angles not repeated in recommendation_rationale
+  (valuation, price action, macro). Do not restate driver/risk claim text verbatim.
 - review_triggers: exactly two objects with metric_id (yahoo.eps_current_year | yahoo.forward_eps | yahoo.current_price), operator (lt|lte|gt|gte), value (number), stance (HOLD|SELL|BUY). Server validates against the catalog.
 - change_the_call: leave empty string (filled from review_triggers when valid).
 - key_factors and risks: leave empty arrays (claims are source of truth).
@@ -381,6 +383,7 @@ INSTRUCTIONS:
 Return strictly JSON:
 {{
   "recommendation": "BUY|HOLD|SELL",
+  "recommendation_rationale": "...",
   "executive_summary": ["...", "...", "..."],
   "valuation_view": "...",
   "price_action_view": "...",

@@ -47,25 +47,37 @@ def test_keeps_gains_bullet_with_matching_risk():
     assert len(out["executive_summary"]) == 1
 
 
-def test_tie_back_rationale_without_duplicating_summary():
-    driver = "Forward earnings growth supports the multiple."
+def test_tie_back_uses_report_sections_not_claim_paste():
+    driver = "EPS $9.60 implies 33.89% growth and 13.85% next year."
     analysis = {
         "recommendation": "HOLD",
         "executive_summary": [driver, "Trend indicators are mixed."],
+        "macro_view": "Rates stay elevated; sector multiples compressed.",
+        "price_action_view": "Shares lag the index over three months.",
+        "valuation_view": "Street mean target implies modest upside.",
         "claims": [
-            {
-                "role": "driver",
-                "text": driver,
-                "evidence_ids": ["yahoo.forward_pe"],
-            },
-            {
-                "role": "risk",
-                "text": "Macro headlines flag higher rates.",
-                "evidence_ids": ["news.macro.0"],
-            },
+            {"role": "driver", "text": driver, "evidence_ids": ["yahoo.forward_pe"]},
+            {"role": "risk", "text": "Capex is elevated.", "evidence_ids": ["news.company.0"]},
         ],
     }
-    out = attach_recommendation_tie_back(analysis, symbol="AAPL")
-    assert "HOLD" in out["recommendation_rationale"].upper()
+    out = attach_recommendation_tie_back(analysis, symbol="AMZN")
+    rat = out["recommendation_rationale"]
+    assert "HOLD" in rat.upper()
+    assert "33.89" not in rat
+    assert "Rates stay elevated" in rat or "lag the index" in rat
     assert driver not in " ".join(out["executive_summary"])
-    assert out["executive_summary"] == ["Trend indicators are mixed."]
+
+
+def test_tie_back_keeps_model_rationale_when_qualitative():
+    prose = (
+        "We rate HOLD because tape is soft, macro is cautious, and drivers do not "
+        "clearly dominate risks over the next year."
+    )
+    analysis = {
+        "recommendation": "HOLD",
+        "recommendation_rationale": prose,
+        "executive_summary": ["Extra context only."],
+        "claims": [{"role": "driver", "text": "EPS up 40%", "evidence_ids": ["yahoo.eps_yoy"]}],
+    }
+    out = attach_recommendation_tie_back(analysis, symbol="X")
+    assert out["recommendation_rationale"] == prose
