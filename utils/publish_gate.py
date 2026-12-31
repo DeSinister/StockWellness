@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from typing import Any, Dict, List, Optional, Tuple
 
-from .citation_drop_summary import summarize_citation_drops
+from .citation_drop_summary import investor_facing_drop_summary
 
 # Named rules (documented in README / council synthesis)
 BLOCK_PREFIX = "block:"
@@ -283,7 +283,7 @@ def apply_publish_gate(
         out.pop("no_rating", None)
         out["verdict_status"] = "rated"
 
-    drop_summary = summarize_citation_drops(out.get("citation_drop_log") or [])
+    drop_summary = investor_facing_drop_summary(out.get("citation_drop_log") or [])
     if drop_summary:
         out["citation_drop_summary"] = drop_summary
         nr = out.get("no_rating")

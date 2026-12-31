@@ -92,11 +92,15 @@ def polish_analysis_for_investors(analysis: Dict[str, Any]) -> Dict[str, Any]:
             out[list_key] = [polish_investor_sentence(str(x)) for x in items if x]
     claims = out.get("claims")
     if isinstance(claims, list):
+        from .claim_sanitize import strip_embedded_evidence_ids
+
         polished = []
         for c in claims:
             if isinstance(c, dict) and c.get("text"):
                 nc = dict(c)
-                nc["text"] = polish_investor_sentence(str(nc["text"]))
+                nc["text"] = polish_investor_sentence(
+                    strip_embedded_evidence_ids(str(nc["text"]))
+                )
                 polished.append(nc)
             else:
                 polished.append(c)

@@ -43,17 +43,25 @@ def _format_price(val: Any) -> str:
     return f"${f:,.2f}" if f < 10000 else f"${f:,.0f}"
 
 
+def _catalog_growth_1y(evidence_pack: Dict[str, Any]) -> Any:
+    for row in evidence_pack.get("catalog") or []:
+        if row.get("id") == "yahoo.eps_growth_1y":
+            return row.get("value")
+    return None
+
+
 def _format_usd_billions(val: Any) -> str:
     try:
         f = float(val)
     except (TypeError, ValueError):
         return ""
-    f = abs(f)
-    if f >= 1e9:
-        return f"${f / 1e9:.1f}B"
-    if abs(f) >= 1e6:
-        return f"${f / 1e6:.0f}M"
-    return f"${f:,.0f}"
+    sign = "-" if f < 0 else ""
+    mag = abs(f)
+    if mag >= 1e9:
+        return f"{sign}${mag / 1e9:.1f}B"
+    if mag >= 1e6:
+        return f"{sign}${mag / 1e6:.0f}M"
+    return f"{sign}${mag:,.0f}"
 
 
 def valuation_view_from_basis(
@@ -87,8 +95,27 @@ def valuation_view_from_basis(
     if suppress_multiples:
         parts.append(
             "Trailing P/E and PEG are omitted here because investment gains "
-            "may distort GAAP earnings; lean on cited quarterly cash flow and section IV news."
+            "may distort GAAP earnings; use consensus-year multiples and cash flow below."
         )
+        if pe_cy is not None and eps_cy is not None:
+            parts.append(
+                f"About {pe_cy:g}× on current-year consensus EPS near {eps_cy:g} "
+                f"(forward-looking, not filed GAAP TTM)."
+            )
+        if fwd_pe is not None and eps_fwd is not None:
+            g1 = basis.get("eps_growth_fy_consensus_pct")
+            g1y = _catalog_growth_1y(evidence_pack)
+            growth_bit = ""
+            if g1y is not None:
+                growth_bit = f", vs ~{g1y:+.1f}% implied +1y EPS growth"
+            parts.append(
+                f"About {fwd_pe:g}× on +1y consensus EPS near {eps_fwd:g}{growth_bit}."
+            )
+        elif eps_growth_fy is not None:
+            parts.append(
+                f"Consensus implies about {eps_growth_fy:+.1f}% EPS growth vs the latest filed fiscal year "
+                "(compare consensus to filed GAAP; bases differ when gains are large)."
+            )
     else:
         if (
             eps_growth_fy is not None
@@ -120,9 +147,18 @@ def valuation_view_from_basis(
         parts.append(f"Latest quarter operating margin about {q_margin:g}%.")
 
     if fcf_q is not None:
+        try:
+            fcf_neg = float(fcf_q) < 0
+        except (TypeError, ValueError):
+            fcf_neg = False
         fcf_bit = f"Latest quarter free cash flow about {_format_usd_billions(fcf_q)}"
+        if fcf_neg:
+            fcf_bit += " (net cash outflow in the quarter)"
         if fcf_yoy is not None:
             fcf_bit += f" ({fcf_yoy:+.1f}% YoY)"
+        src = cash_basis.get("fcf_source")
+        if src == "sec_ocf_minus_capex":
+            fcf_bit += " (SEC filing OCF minus capex; Yahoo line differed)"
         parts.append(fcf_bit + ".")
     if capex_q is not None:
         parts.append(f"Latest quarter capex about {_format_usd_billions(capex_q)}.")
@@ -144,7 +180,10 @@ def valuation_view_from_basis(
 
 
 def price_action_view_from_trend(
-    evidence_pack: Dict[str, Any], *, suppress_multiples: bool
+    evidence_pack: Dict[str, Any],
+    *,
+    suppress_multiples: bool,
+    recommendation: str = "",
 ) -> str:
     trend = evidence_pack.get("trend") or {}
     ret_3m = trend.get("return_3m_pct")
@@ -154,7 +193,11 @@ def price_action_view_from_trend(
     vs_spy = trend.get("vs_spy_3m_pct")
     rsi = trend.get("rsi_14")
     rsi_label = trend.get("rsi_label")
+    rec = (recommendation or "").upper().strip()
     chunks: List[str] = []
+    last_close = trend.get("last_close")
+    if last_close is not None:
+        chunks.append(f"Last session close about {_format_price(last_close)}.")
     if ret_3m is not None:
         chunks.append(f"3-month total return about {ret_3m:+.1f}%.")
     if ret_1y is not None:
@@ -163,7 +206,17 @@ def price_action_view_from_trend(
         chunks.append(f"3-month move vs SPY about {vs_spy:+.1f} pp.")
     if rsi is not None:
         label = f" ({rsi_label})" if rsi_label else ""
-        chunks.append(f"RSI (14) about {rsi}{label}.")
+        chunks.append(
+            f"RSI (14) about {rsi}{label} (last 14 sessions, not just the latest tick)."
+        )
+    if rsi_label == "overbought" and rec == "BUY":
+        chunks.append(
+            "Momentum looks stretched; a BUY here assumes fundamentals matter more than entry timing."
+        )
+    elif rsi_label == "oversold" and rec == "SELL":
+        chunks.append(
+            "Momentum looks washed out; a SELL here assumes risks dominate any bounce."
+        )
     if not chunks:
         chunks.append("Price history is in section I; moves are descriptive, not forecasts.")
     if suppress_multiples:
@@ -220,10 +273,15 @@ def apply_server_valuation_prose(
         or not pa.strip()
         or _PE_IN_PROSE.search(pa)
     )
+    rec = str(out.get("recommendation") or "")
     if suppress and (_PE_IN_PROSE.search(pa) or use_trend):
-        pa = price_action_view_from_trend(evidence_pack, suppress_multiples=True)
+        pa = price_action_view_from_trend(
+            evidence_pack, suppress_multiples=True, recommendation=rec
+        )
     elif use_trend:
-        pa = price_action_view_from_trend(evidence_pack, suppress_multiples=suppress)
+        pa = price_action_view_from_trend(
+            evidence_pack, suppress_multiples=suppress, recommendation=rec
+        )
     out["price_action_view"] = pa
     if suppress:
         out["suppress_valuation_multiples"] = True

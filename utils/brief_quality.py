@@ -12,7 +12,7 @@ _USER_FACING_FORBIDDEN = re.compile(
     r"(?i)"
     r"\bCite\s+news\.|"
     r"\bnews\.(?:macro|company)\.\d+|"
-    r"\byahoo\.[a-z_]+\b|"
+    r"\byahoo\.[a-z0-9_.]+\b|"
     r"\bcatalog basis\b|"
     r"\bevidence_id|"
     r"\bmetric_id\b|"
@@ -142,6 +142,59 @@ def audit_eps_growth_narrative(
                     f"block:leaked_internal_text:{field}:"
                     f"{','.join(user_facing_violations(blob)[:2])}"
                 ]
+    return []
+
+
+def audit_distorted_gaap_growth_framing(
+    analysis: Dict[str, Any],
+    evidence_pack: Dict[str, Any],
+) -> List[str]:
+    from .earnings_distortion import should_suppress_valuation_multiples
+
+    if not should_suppress_valuation_multiples(evidence_pack):
+        return []
+    for c in analysis.get("claims") or []:
+        ids = {str(x) for x in (c.get("evidence_ids") or [])}
+        if "yahoo.eps_prior_fy_gaap" not in ids:
+            continue
+        text = str(c.get("text") or "")
+        if not re.search(r"\d+(?:\.\d+)?\s*%", text):
+            continue
+        if not re.search(r"consensus|forward|current.?year", text, re.I):
+            return ["block:gaap_eps_growth_without_consensus_framing"]
+        if not re.search(
+            r"investment|distort|non-operat|bases differ|not comparable|filed",
+            text,
+            re.I,
+        ):
+            return ["block:gaap_eps_growth_without_distortion_caveat"]
+    return []
+
+
+def audit_executive_peer_performance(analysis: Dict[str, Any]) -> List[str]:
+    peerish = re.compile(r"\b(outperform|peers|hyperscaler|sector peers)\b", re.I)
+    for i, part in enumerate(analysis.get("executive_summary") or []):
+        if not peerish.search(str(part) or ""):
+            continue
+        blob = " ".join(
+            str(c.get("text") or "") for c in (analysis.get("claims") or [])
+        )
+        if peerish.search(blob):
+            return []
+        return [f"degraded:exec_summary[{i}]_peer_claim_without_cited_claim"]
+    return []
+
+
+def audit_review_trigger_sell_path(analysis: Dict[str, Any]) -> List[str]:
+    rec = (analysis.get("recommendation") or "").upper()
+    if rec not in ("BUY", "HOLD"):
+        return []
+    triggers = analysis.get("review_triggers") or []
+    stances = {str(t.get("stance") or "").upper() for t in triggers}
+    if rec == "BUY" and "SELL" not in stances:
+        return ["degraded:buy_without_sell_trigger"]
+    if len(triggers) < 2:
+        return ["degraded:sparse_review_triggers"]
     return []
 
 
@@ -402,6 +455,9 @@ def attach_brief_quality(
     warnings.extend(audit_eps_growth_narrative(out, evidence_pack))
     warnings.extend(audit_vague_capex_risk_claims(out))
     warnings.extend(audit_ungrounded_segment_metrics(out))
+    warnings.extend(audit_distorted_gaap_growth_framing(out, evidence_pack))
+    warnings.extend(audit_executive_peer_performance(out))
+    warnings.extend(audit_review_trigger_sell_path(out))
     warnings.extend(audit_verdict_claim_balance(out))
     if claims_before is not None:
         warnings.extend(audit_dropped_claims(out, claims_before=claims_before))

@@ -373,7 +373,9 @@ INSTRUCTIONS:
   and the balance of driver vs risk claims fit together over a 6–18 month owner horizon. Interpret; do not recite EPS tables or claim text verbatim.
 - executive_summary: up to 3 short bullets (6–18 month horizon). Add angles not repeated in recommendation_rationale
   (valuation, price action, macro). Do not restate driver/risk claim text verbatim.
-- review_triggers: exactly two objects with metric_id (yahoo.eps_current_year | yahoo.forward_eps | yahoo.current_price), operator (lt|lte|gt|gte), value (number), stance (HOLD|SELL|BUY). Server validates against the catalog.
+- review_triggers: exactly three objects with metric_id (yahoo.eps_current_year | yahoo.forward_eps | yahoo.current_price | yahoo.q.fcf | yahoo.q.capex),
+  operator (lt|lte|gt|gte), value (number), stance (HOLD|SELL|BUY). Include at least one SELL stance when recommendation is BUY, and a cash-flow trigger (yahoo.q.fcf or yahoo.q.capex) when capex/FCF appear in risks.
+- claims: never paste catalog ids (yahoo.*) inside claim text; ids belong only in evidence_ids.
 - change_the_call: leave empty string (filled from review_triggers when valid).
 - key_factors and risks: leave empty arrays (claims are source of truth).
 - Do not invent a price target. Do not repeat P/E in prose.

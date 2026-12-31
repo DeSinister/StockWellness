@@ -12,6 +12,8 @@ _TRIGGER_METRICS = frozenset(
         "yahoo.eps_current_year",
         "yahoo.forward_eps",
         "yahoo.current_price",
+        "yahoo.q.fcf",
+        "yahoo.q.capex",
     }
 )
 
@@ -100,8 +102,24 @@ def cash_basis_from_pack(evidence_pack: Dict[str, Any]) -> Dict[str, Any]:
     rev_yoy = _cat("yahoo.q.revenue_yoy_pct")
     op_margin = _cat("yahoo.q.op_margin_pct")
     capex = _cat("yahoo.q.capex")
+    fcf_source = "yahoo"
+    try:
+        yahoo_f = float(fcf) if fcf is not None else None
+    except (TypeError, ValueError):
+        yahoo_f = None
+    sec_ocf = _cat("sec.ocf_latest_q_usd")
+    sec_capex = _cat("sec.capex_latest_q_usd")
+    try:
+        if sec_ocf is not None and sec_capex is not None:
+            sec_fcf = float(sec_ocf) - float(sec_capex)
+            if yahoo_f is not None and yahoo_f * sec_fcf < 0:
+                fcf = round(sec_fcf, 2)
+                fcf_source = "sec_ocf_minus_capex"
+    except (TypeError, ValueError):
+        pass
     return {
         "latest_quarter_fcf": fcf,
+        "fcf_source": fcf_source,
         "fcf_ttm": _cat("yahoo.q.fcf_ttm"),
         "latest_quarter_fcf_margin_pct": _cat("yahoo.q.fcf_margin_pct"),
         "latest_quarter_capex": capex,

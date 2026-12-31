@@ -224,6 +224,9 @@ def enforce_citations(
         kept += 1
         c = dict(claim)
         c["evidence_ids"] = good
+        from .claim_sanitize import strip_embedded_evidence_ids
+
+        c["text"] = strip_embedded_evidence_ids(str(c.get("text") or ""))
         filtered.append(c)
 
     analysis = dict(analysis)

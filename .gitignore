@@ -58,4 +58,18 @@ cache/
 
 # Logs
 *.log
-logs/ 
+logs/
+
+# Local eval captures and judge tooling (keep on disk, not in repo)
+eval_runs/
+scripts/run_eval_batch.py
+scripts/score_eval_fidelity.py
+scripts/score_accuracy_judge.py
+scripts/score_analytical_judge.py
+scripts/cherry_pick_eval_pool.py
+utils/eval_capture.py
+utils/eval_run.py
+utils/eval_paths.py
+utils/fidelity_score.py
+utils/accuracy_judge.py
+utils/analytical_judge.py

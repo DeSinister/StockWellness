@@ -228,6 +228,7 @@ def compute_trend_block(
 
     return {
         "available": True,
+        "last_close": current,
         "summary": "; ".join(summary_parts),
         "short_regime": short_regime,
         "mid_regime": mid_regime,
