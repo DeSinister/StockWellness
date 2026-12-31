@@ -5,6 +5,7 @@ from __future__ import annotations
 import json
 import os
 import threading
+from datetime import datetime, timezone
 from pathlib import Path
 
 _LOCK = threading.Lock()
@@ -101,3 +102,43 @@ def increment_analyze_fulfilled() -> int:
         data["analyze_requests_fulfilled"] = count
         _write(data)
         return count
+
+
+def _daily_fresh_cap() -> int:
+    try:
+        return max(0, int(os.getenv("STOCKWELLNESS_DAILY_FRESH_CAP", "0") or "0"))
+    except ValueError:
+        return 0
+
+
+def try_consume_daily_fresh_slot() -> tuple[bool, int, int]:
+    """
+    Count only uncached LLM runs (call before Claude).
+    Returns (allowed, used_today_after_consume, cap). cap=0 means unlimited.
+    """
+    cap = _daily_fresh_cap()
+    if cap <= 0:
+        return True, 0, 0
+    today = datetime.now(timezone.utc).strftime("%Y-%m-%d")
+    with _LOCK:
+        data = _read()
+        daily = data.get("daily_fresh_analyze")
+        if not isinstance(daily, dict):
+            daily = {}
+        used = int(daily.get(today, 0))
+        if used >= cap:
+            return False, used, cap
+        daily[today] = used + 1
+        cutoff = today  # keep today only; prior days dropped on write
+        data["daily_fresh_analyze"] = {k: v for k, v in daily.items() if k >= cutoff}
+        _write(data)
+        return True, used + 1, cap
+
+
+def get_daily_fresh_usage() -> dict:
+    cap = _daily_fresh_cap()
+    today = datetime.now(timezone.utc).strftime("%Y-%m-%d")
+    with _LOCK:
+        daily = _read().get("daily_fresh_analyze") or {}
+    used = int(daily.get(today, 0)) if isinstance(daily, dict) else 0
+    return {"date_utc": today, "used": used, "cap": cap, "remaining": max(0, cap - used) if cap else None}

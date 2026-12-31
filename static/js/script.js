@@ -396,6 +396,11 @@ function displayStoryHeader(data) {
         priceEl.hidden = !price;
     }
     if (tsEl) tsEl.textContent = formatTimestamp(data.generated_at);
+    const companySrc = document.getElementById('companyNewsSourceLabel');
+    if (companySrc) {
+        const sym = (appState.lastTicker || cd.symbol || '').toUpperCase();
+        companySrc.textContent = sym ? `Finnhub · ${sym}` : 'Finnhub · company news';
+    }
 }
 
 
@@ -448,8 +453,16 @@ function displayRecommendation(payload) {
         }
         
         // Populate elements
-        recommendationText.textContent = analysis.recommendation || 'N/A';
-        priceTarget.textContent = formatStreetTargetMean(companyData);
+        const withheld = analysis.verdict_withheld === true;
+        const displayRec = withheld
+            ? (analysis.rating_display || 'No rating')
+            : (analysis.recommendation || 'N/A');
+        recommendationText.textContent = displayRec;
+        priceTarget.textContent = withheld ? '' : formatStreetTargetMean(companyData);
+        if (withheld) {
+            const priceTargetRange = document.getElementById('priceTargetRange');
+            if (priceTargetRange) priceTargetRange.textContent = '';
+        }
         renderVerdictBlocks(analysis);
         const streetRec = document.getElementById('streetRecommendation');
         if (streetRec) {
@@ -461,22 +474,71 @@ function displayRecommendation(payload) {
         }
         const priceTargetRange = document.getElementById('priceTargetRange');
         const rangeLabel = document.querySelector('.sw-target-range-label');
-        const rangeText = formatStreetTargetRange(companyData);
-        if (priceTargetRange) {
-            priceTargetRange.textContent = rangeText;
-            priceTargetRange.hidden = !rangeText;
-        }
-        if (rangeLabel) {
-            rangeLabel.hidden = !rangeText;
+        if (!withheld) {
+            const rangeText = formatStreetTargetRange(companyData);
+            if (priceTargetRange) {
+                priceTargetRange.textContent = rangeText;
+                priceTargetRange.hidden = !rangeText;
+            }
+            if (rangeLabel) {
+                rangeLabel.hidden = !rangeText;
+            }
+        } else if (rangeLabel) {
+            rangeLabel.hidden = true;
         }
         
-        const rec = (analysis.recommendation || 'HOLD').toUpperCase();
+        const rec = withheld
+            ? 'NONE'
+            : (analysis.recommendation || 'HOLD').toUpperCase();
         recommendationBadge.setAttribute('data-recommendation', rec);
-        recommendationBadge.classList.remove('buy', 'hold', 'sell');
-        recommendationBadge.classList.add(
-            rec === 'BUY' ? 'buy' : rec === 'SELL' ? 'sell' : 'hold'
-        );
+        recommendationBadge.classList.remove('buy', 'hold', 'sell', 'none');
+        if (withheld) {
+            recommendationBadge.classList.add('none');
+        } else {
+            recommendationBadge.classList.add(
+                rec === 'BUY' ? 'buy' : rec === 'SELL' ? 'sell' : 'hold'
+            );
+        }
         recommendationBadge.style.background = '';
+
+        const gateBanner = document.getElementById('publishGateBanner');
+        if (gateBanner) {
+            const status = (analysis.brief_status || 'ok').toLowerCase();
+            const custom = analysis.publish_gate_banner;
+            let text = '';
+            if (status === 'blocked' || analysis.verdict_withheld) {
+                const nr = analysis.no_rating || {};
+                text =
+                    nr.plain_english_reason
+                    || analysis.publish_gate_banner
+                    || 'No rating: this brief did not pass publish checks. Targets and call are hidden.';
+                const flagged = analysis.flagged_events || [];
+                if (flagged.length) {
+                    const heads = flagged
+                        .map((e) => (e && e.title) || '')
+                        .filter(Boolean)
+                        .slice(0, 3)
+                        .join(' · ');
+                    if (heads) {
+                        text += ` Material headlines we expected in risks: ${heads}.`;
+                    }
+                }
+            } else if (custom) {
+                text = custom;
+            } else if (status === 'degraded') {
+                text =
+                    'Brief completeness warning: compare section II cited claims with sections III–IV headlines.';
+            }
+            if (text) {
+                gateBanner.textContent = noEmDash(text);
+                gateBanner.hidden = false;
+                gateBanner.dataset.briefStatus = status;
+            } else {
+                gateBanner.hidden = true;
+                gateBanner.textContent = '';
+                delete gateBanner.dataset.briefStatus;
+            }
+        }
         
         console.log('Recommendation display completed successfully');
         
@@ -508,6 +570,13 @@ const EVIDENCE_CHIP_LABELS = {
     'yahoo.target_mean': 'Yahoo · Street target',
     'yahoo.trailing_pe': 'Yahoo · trailing P/E',
     'yahoo.forward_pe': 'Yahoo · forward P/E',
+    'yahoo.forward_eps': 'Yahoo · +1y EPS',
+    'yahoo.eps_current_year': 'Yahoo · current-year EPS',
+    'yahoo.pe_current_year': 'Yahoo · P/E (current year)',
+    'yahoo.forward_pe_context': 'Yahoo · forward P/E basis',
+    'yahoo.margin_direction': 'Yahoo · margin trend (annual)',
+    'yahoo.ev_ebitda': 'Yahoo · EV/EBITDA',
+    'yahoo.price_to_book': 'Yahoo · P/B',
     'trend.summary': 'Computed · price trend',
     'trend.ma_cross': 'Computed · MA cross',
     'trend.alignment': 'Computed · trend alignment',
@@ -582,13 +651,15 @@ function renderVerdictBlocks(analysis) {
         root.appendChild(section);
     });
 
-    if (analysis.literature_note && String(analysis.literature_note).trim()) {
+    const booksMatched = analysis.literature_matched === true;
+    const litNote = analysis.literature_note && String(analysis.literature_note).trim();
+    if (booksMatched && litNote) {
         const section = document.createElement('div');
         section.className = 'sw-verdict-block';
         const h = document.createElement('h3');
         h.textContent = 'Books';
         const p = document.createElement('p');
-        p.textContent = noEmDash(String(analysis.literature_note).trim());
+        p.textContent = noEmDash(litNote);
         section.append(h, p);
         root.appendChild(section);
     }
@@ -684,16 +755,30 @@ function displayDetailedAnalysis(data) {
             riskFactorsList.innerHTML = '<li>No risk factors data available</li>';
         }
         
+        const suppressMultiples =
+            data.analysis && data.analysis.suppress_valuation_multiples === true;
+
         // Populate fundamentals
         if (data.company_data) {
             const cd = data.company_data;
             const fundamentals = [
                 { label: 'Market Cap', value: formatMarketCap(cd.market_cap) },
-                { label: 'P/E Ratio', value: cd.pe_ratio_display || cd.pe_ratio || 'N/A' },
-                { label: 'Forward P/E', value: cd.forward_pe_display || cd.forward_pe || 'N/A' },
-                { label: 'Price to Book', value: cd.price_to_book_display || cd.price_to_book || 'N/A' },
-                { label: 'Dividend Yield', value: cd.dividend_yield_display || cd.dividend_yield || 'N/A' },
             ];
+            if (!suppressMultiples) {
+                fundamentals.push(
+                    { label: 'P/E Ratio', value: cd.pe_ratio_display || cd.pe_ratio || 'N/A' },
+                    { label: 'Forward P/E', value: cd.forward_pe_display || cd.forward_pe || 'N/A' }
+                );
+            } else {
+                fundamentals.push({
+                    label: 'P/E / PEG',
+                    value: 'Not shown (earnings distortion check)',
+                });
+            }
+            fundamentals.push(
+                { label: 'Price to Book', value: cd.price_to_book_display || cd.price_to_book || 'N/A' },
+                { label: 'Dividend Yield', value: cd.dividend_yield_display || cd.dividend_yield || 'N/A' }
+            );
             
             fundamentals.forEach((fundamental, index) => {
                 const item = document.createElement('div');
@@ -730,8 +815,14 @@ function displayDetailedAnalysis(data) {
                 { label: '1Y return', value: trend.ret_1y_pct != null ? `${trend.ret_1y_pct}%` : 'N/A' },
                 { label: 'Trend alignment', value: humanizeTrendToken('alignment', trend.alignment) },
             ];
-            if (snapExtra.peg_context) {
-                evidenceRows.push({ label: 'PEG context', value: snapExtra.peg_context });
+            if (!suppressMultiples && snapExtra.peg_ratio != null) {
+                evidenceRows.push({ label: 'PEG (Yahoo)', value: snapExtra.peg_ratio });
+            }
+            if (!suppressMultiples && snapExtra.peg_implied_growth_pct != null) {
+                evidenceRows.push({
+                    label: 'Implied EPS growth (PEG)',
+                    value: `~${snapExtra.peg_implied_growth_pct}%`,
+                });
             }
             evidenceRows.forEach((row, index) => {
                 const item = document.createElement('div');
@@ -743,6 +834,29 @@ function displayDetailedAnalysis(data) {
                 item.style.animationDelay = `${index * 0.05}s`;
                 evidenceGrid.appendChild(item);
             });
+            const pegNote = document.getElementById('pegContextNote');
+            if (pegNote) {
+                if (suppressMultiples) {
+                    const note =
+                        (data.analysis && data.analysis.valuation_multiples_note) ||
+                        'Trailing P/E and PEG are hidden when investment gains may distort earnings.';
+                    pegNote.textContent = note;
+                    pegNote.hidden = false;
+                } else {
+                const peg = snapExtra.peg_ratio;
+                const implied = snapExtra.peg_implied_growth_pct;
+                const epsYoy = stmt.eps_yoy_pct;
+                if (peg != null && implied != null && epsYoy != null) {
+                    pegNote.textContent =
+                        `Yahoo PEG ${peg} with trailing P/E implies ~${implied}% long-term EPS growth. ` +
+                        `Statement EPS YoY (${epsYoy}%) uses the latest two fiscal years — a different basis than PEG.`;
+                    pegNote.hidden = false;
+                } else {
+                    pegNote.hidden = true;
+                    pegNote.textContent = '';
+                }
+                }
+            }
         }
         
         console.log('Detailed analysis display completed successfully');

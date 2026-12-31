@@ -10,13 +10,24 @@ from dotenv import load_dotenv
 from utils.stock_api import StockAPI
 from utils.news_api import NewsAPI
 from utils.cache import SimpleCache
-from utils.request_stats import get_request_stats, increment_analyze_fulfilled
+from utils.request_stats import (
+    get_daily_fresh_usage,
+    get_request_stats,
+    increment_analyze_fulfilled,
+    try_consume_daily_fresh_slot,
+)
 from utils.llm_client_lambda_api import LambdaAPILLMClient as LLMClient
 from utils.claude_model import AnalysisUnavailableError
 from utils.ticker import is_valid_ticker_symbol, normalize_ticker
 from utils.json_safe import sanitize_for_json
 from utils.evidence_pack import build_evidence_pack
 from utils.cost_trace import CostTrace, record_aggregate_cost
+from utils.publish_gate import sanitize_payload_for_gate, suppress_multiples_in_payload
+
+
+def finalize_api_payload(result: dict) -> dict:
+    result = sanitize_payload_for_gate(result)
+    return suppress_multiples_in_payload(result)
 
 logging.basicConfig(level=logging.INFO)
 logger = logging.getLogger(__name__)
@@ -56,7 +67,7 @@ stock_api = StockAPI()
 news_api = NewsAPI()
 cache = SimpleCache()
 
-CACHE_SCHEMA = 'v7-grounded-1'
+CACHE_SCHEMA = 'v7-grounded-13'
 
 
 def run_full_analysis(
@@ -96,7 +107,7 @@ def run_full_analysis(
                 cached_result["analysis"] = dict(cached_result["analysis"])
                 cached_result["analysis"]["cost_trace"] = ct
             record_aggregate_cost(ct)
-            return cached_result
+            return finalize_api_payload(cached_result)
 
     logger.info('Fetching stock data for %s', ticker)
     company_data = stock_api.get_company_info(ticker)
@@ -124,6 +135,28 @@ def run_full_analysis(
         news_bundle=news_bundle,
         stock_api=stock_api,
     )
+
+    from utils.early_brief import build_early_result, should_skip_llm
+
+    if should_skip_llm(news_bundle):
+        logger.warning('Skipping LLM for %s — company news unscreened', ticker)
+        result = build_early_result(
+            ticker=ticker,
+            company_data=company_data,
+            price_data=price_data,
+            news_bundle=news_bundle,
+            evidence_pack=evidence_pack,
+            chart_data=price_chart,
+        )
+        return finalize_api_payload(result)
+
+    allowed, used_today, daily_cap = try_consume_daily_fresh_slot()
+    if not allowed:
+        raise AnalysisUnavailableError(
+            f'Daily limit for fresh analyses reached ({daily_cap} per UTC day, '
+            f'{used_today} used). Try again tomorrow or retry a ticker cached earlier today.'
+        )
+
     cost_trace = CostTrace()
 
     logger.info('Getting grounded analysis for %s', ticker)
@@ -155,7 +188,10 @@ def run_full_analysis(
             'peer_snapshot': evidence_pack.get('peer_snapshot'),
             'spot_price': evidence_pack.get('spot_price'),
             'target_upside_pct': evidence_pack.get('target_upside_pct'),
+            'peg_ratio': evidence_pack.get('peg_ratio'),
+            'peg_implied_growth_pct': evidence_pack.get('peg_implied_growth_pct'),
             'peg_context': evidence_pack.get('peg_context'),
+            'valuation_basis': (analysis.get('valuation_basis') if isinstance(analysis, dict) else None),
         },
         'generated_at': datetime.now().isoformat(),
     }
@@ -165,7 +201,7 @@ def run_full_analysis(
         cache.set(cache_key, result, expiry_hours=cache_hours)
 
     logger.info('Successfully completed analysis for %s', ticker)
-    return result
+    return finalize_api_payload(result)
 
 
 def _jsonify_fulfilled_analysis(payload, *, count_request: bool = True):
@@ -310,7 +346,9 @@ def create_price_chart(price_data, company_name):
 @app.route('/stats')
 def request_stats():
     try:
-        return jsonify(get_request_stats())
+        stats = get_request_stats()
+        stats["daily_fresh_analyze"] = get_daily_fresh_usage()
+        return jsonify(stats)
     except Exception as e:
         logger.error(f"Error reading request stats: {str(e)}")
         return jsonify({'error': str(e)}), 500

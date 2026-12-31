@@ -12,6 +12,7 @@ TAVILY_API_KEY=tvly-your_tavily_api_key_here
 NEW_NEWS_API_KEY=your_newsdata_api_key_here
 # Legacy alias (optional):
 NEWS_API_KEY=your_newsdata_api_key_here
+# Skip NewsData when rate-limited (1/true) or rely on cache/news_api_state.json cooldown
 NEWS_SKIP_NEWSDATA=0
 NEWSDATA_COOLDOWN_HOURS=48
 
@@ -33,3 +34,10 @@ KEEP_ALIVE=2
 
 # Logging
 LOG_LEVEL=INFO
+
+# Abuse / cost guard (optional): max uncached LLM analyses per UTC day (0 = unlimited)
+# STOCKWELLNESS_DAILY_FRESH_CAP=40
+# REQUEST_STATS_PATH=/path/to/request_stats.json
+
+# SEC EDGAR (data.sec.gov) — no API key; SEC requires a declared User-Agent with contact:
+# STOCKWELLNESS_SEC_USER_AGENT=StockWellness/1.0 (your-name your-email@example.com)

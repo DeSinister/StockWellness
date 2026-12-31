@@ -1,0 +1,16 @@
+{
+  "recommendation": "HOLD",
+  "macro_view": "Macro tape (tavily): Fed holds rates steady.",
+  "claims": [
+    {
+      "text": "Latest quarter revenue rose 8.1% vs the prior quarter.",
+      "role": "driver",
+      "evidence_ids": ["yahoo.q.revenue_yoy_pct"]
+    },
+    {
+      "text": "Cyber incident headlines require monitoring.",
+      "role": "risk",
+      "evidence_ids": ["news.company.0"]
+    }
+  ]
+}

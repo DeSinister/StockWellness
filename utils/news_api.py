@@ -11,6 +11,7 @@ import requests
 
 from .article_dates import resolve_article_published_at
 from .macro_filters import filter_macro_articles, prepare_macro_display
+from .news_bundle_refresh import refresh_news_bundle
 
 logging.basicConfig(level=logging.INFO)
 logger = logging.getLogger(__name__)
@@ -223,13 +224,23 @@ class NewsAPI:
             "global_source": src,
         }
 
+    def _finalize_news_bundle(self, bundle: Dict, *, sector: str = "N/A") -> Dict:
+        out = refresh_news_bundle(dict(bundle), sector=sector)
+        out["company_news_status"] = self._company_news_screen_status(out)
+        return out
+
     def _apply_news_fallbacks(
-        self, ticker: str, bundle: Dict, company_name: str = ""
+        self,
+        ticker: str,
+        bundle: Dict,
+        company_name: str = "",
+        *,
+        sector: str = "N/A",
     ) -> Dict:
         cn = bundle.get("company_news") or []
         gn = bundle.get("global_news") or []
         if cn and gn:
-            return bundle
+            return self._finalize_news_bundle(bundle, sector=sector)
 
         reason = "rate_limited" if self._newsdata_rate_limited else "partial_empty"
         logger.warning(
@@ -253,7 +264,7 @@ class NewsAPI:
                 bundle["global_news"] = stub["global_news"]
                 if bundle.get("global_source") in (None, "", "none"):
                     bundle["global_source"] = stub["global_source"]
-        return bundle
+        return self._finalize_news_bundle(bundle, sector=sector)
 
     def fetch_news_bundle(
         self, ticker: str, sector: str = "N/A", company_name: str = "", days: int = 14
@@ -286,9 +297,24 @@ class NewsAPI:
             "macro_brief": macro_brief,
             "global_source": global_source,
         }
-        bundle = self._apply_news_fallbacks(ticker, bundle, company_name=company_name)
+        bundle = self._apply_news_fallbacks(
+            ticker, bundle, company_name=company_name, sector=sector
+        )
         self._persist_news_bundle(ticker, bundle)
         return bundle
+
+    @staticmethod
+    def _company_news_screen_status(bundle: Dict) -> str:
+        """fresh | empty | failed — failed means stub/unscreened tape (publish gate may block)."""
+        articles = list(bundle.get("company_news") or [])
+        if not articles:
+            return "empty"
+        for art in articles[:8]:
+            src = str(art.get("source") or "").lower()
+            title = str(art.get("title") or "").lower()
+            if src == "offline_stub" or "headline placeholder (offline)" in title:
+                return "failed"
+        return "fresh"
 
     @staticmethod
     def _company_name_hints(company_name: str) -> List[str]:
@@ -407,7 +433,7 @@ class NewsAPI:
         if self._newsdata_skipped():
             return [], "", "newsdata_cooldown"
         raw_newsdata = self.get_global_affairs_news(max_articles=15)
-        dated = filter_macro_articles(raw_newsdata, max_age_days=21, limit=12)
+        dated = filter_macro_articles(raw_newsdata, max_age_days=7, fed_max_age_days=120, limit=12)
         articles = prepare_macro_display(dated, sector=sector, limit=2)
         if articles:
             logger.info(
@@ -508,7 +534,7 @@ class NewsAPI:
             data = response.json()
             answer = (data.get("answer") or "").strip()
             raw_rows = self._tavily_rows_from_response(data)
-            dated = filter_macro_articles(raw_rows, max_age_days=21, limit=12)
+            dated = filter_macro_articles(raw_rows, max_age_days=7, fed_max_age_days=120, limit=12)
             note = (
                 f"topic={topic} raw={len(raw_rows)} after_recency={len(dated)} "
                 f"filter_by_date={filter_by_published_date}"
@@ -688,7 +714,7 @@ class NewsAPI:
                 logger.warning("Issuer Tavily HTTP %s", response.status_code)
                 return []
             raw_rows = self._tavily_rows_from_response(response.json())
-            dated = filter_macro_articles(raw_rows, max_age_days=21, limit=6)
+            dated = filter_macro_articles(raw_rows, max_age_days=7, fed_max_age_days=120, limit=6)
         except Exception as exc:
             logger.warning("Issuer Tavily failed: %s", exc)
             return []

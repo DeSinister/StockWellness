@@ -8,6 +8,15 @@ import anthropic
 import requests
 
 from .citation_check import enforce_citations
+from .grounded_fields import apply_grounded_fields
+from .brief_quality import attach_brief_quality
+from .publish_gate import apply_publish_gate, scrub_withheld_analysis
+from .risk_obligations import (
+    build_risk_obligations,
+    flagged_events_for_ui,
+    obligations_prompt_lines,
+)
+from .valuation_prose import apply_server_valuation_prose
 from .claude_model import AnalysisUnavailableError, claude_messages_create, extract_message_text
 from .cost_trace import CostTrace, estimate_prompt_tokens
 from .display_format import sanitize_analysis_copy, strip_em_dashes
@@ -148,14 +157,20 @@ class LambdaAPILLMClient:
         trace: CostTrace,
     ) -> Dict[str, Any]:
         company_news = news_bundle.get("company_news") or []
-        global_news = news_bundle.get("global_news") or []
-        macro_brief = evidence_pack.get("macro_brief_raw") or ""
+        display_macro = evidence_pack.get("macro_display_articles") or news_bundle.get(
+            "global_news"
+        ) or []
+        macro_brief = (
+            evidence_pack.get("macro_brief_raw") or ""
+            if evidence_pack.get("macro_headlines_citable")
+            else ""
+        )
 
         company_block = "No company headlines."
         macro_block = "No macro headlines."
         if self.news_api:
             company_block = self._format_news_block(company_news, limit=3, desc_max=160)
-            macro_block = self._format_news_block(global_news, limit=2, desc_max=160)
+            macro_block = self._format_news_block(display_macro, limit=2, desc_max=160)
 
         web_block = ""
         if issuer_hits:
@@ -186,10 +201,12 @@ MACRO DIGEST (may be partial):
 Return strictly JSON:
 {{
   "observations": [
-    {{"id": "obs.valuation", "text": "...", "evidence_ids": ["yahoo.forward_pe", "..."]}},
-    {{"id": "obs.quality", "text": "...", "evidence_ids": []}},
+    {{"id": "obs.valuation", "text": "...", "evidence_ids": ["yahoo.forward_pe", "yahoo.forward_pe_context"]}},
+    {{"id": "obs.growth", "text": "forward vs trailing EPS growth context", "evidence_ids": ["yahoo.forward_eps", "yahoo.eps_yoy"]}},
+    {{"id": "obs.quality", "text": "...", "evidence_ids": ["finnhub.earnings_surprise.0"]}},
     {{"id": "obs.trend", "text": "...", "evidence_ids": ["trend.summary"]}},
-    {{"id": "obs.risk", "text": "...", "evidence_ids": []}},
+    {{"id": "obs.macro", "text": "...", "evidence_ids": ["news.macro.0"]}},
+    {{"id": "obs.risk", "text": "headline or legal risk", "evidence_ids": ["news.company.0"]}},
     {{"id": "obs.catalyst", "text": "...", "evidence_ids": []}}
   ],
   "book_queries": [
@@ -200,7 +217,10 @@ Return strictly JSON:
 }}
 
 Rules:
-- Every observation must list evidence_ids that exist in the catalog above.
+- Every observation must list evidence_ids that exist in the catalog above (empty only for obs.catalyst when truly unknown).
+- Earnings quality uses finnhub beat/miss lines only, not guesswork.
+- obs.macro must cite news.macro.* when any macro headline is present; note macro.not_live if cached/offline.
+- obs.risk must cite news.company.* when company headlines mention regulation, margins, costs, or legal themes.
 - Do not invent numbers, guidance, or products.
 - book_queries: at most 2 strings, under 120 chars each.
 - Trend observations are historical context, not forecasts.
@@ -281,6 +301,33 @@ Rules:
         for hit in issuer_hits:
             web_lines += f"- [{hit.get('evidence_id')}] {hit.get('title')}: {hit.get('description')}\n"
 
+        display_macro = evidence_pack.get("macro_display_articles") or []
+        company_headline_block = "COMPANY HEADLINES (material items first):\n"
+        company_news = news_bundle.get("company_news") or []
+        if company_news:
+            for i, art in enumerate(company_news[:5]):
+                company_headline_block += (
+                    f"- [news.company.{i}] {art.get('title', '')}: "
+                    f"{(art.get('description') or '')[:160]}\n"
+                )
+        else:
+            company_headline_block += "(none in this run)\n"
+
+        macro_headline_block = "MACRO HEADLINES (section IV):\n"
+        if display_macro and evidence_pack.get("macro_headlines_citable"):
+            for i, art in enumerate(display_macro[:3]):
+                macro_headline_block += (
+                    f"- [news.macro.{i}] {art.get('title', '')}: "
+                    f"{(art.get('description') or '')[:160]}\n"
+                )
+        else:
+            macro_headline_block += "(none citable this run — use macro.not_live; do not cite news.macro.*)\n"
+
+        obligations = build_risk_obligations(
+            news_bundle=news_bundle, evidence_pack=evidence_pack
+        )
+        obligations_block = obligations_prompt_lines(obligations)
+
         prompt = f"""
 You are a professional stock analyst. Using ONLY the research memo, evidence, books, and headlines below,
 provide BUY, HOLD, or SELL in JSON.
@@ -296,19 +343,33 @@ BOOK EXCERPTS (principles only, not price forecasts):
 ISSUER WEB HITS:
 {web_lines or "(none)"}
 
+{company_headline_block}
+
+{macro_headline_block}
+
+{obligations_block}
+
 EVIDENCE REMINDER (cite ids in claims):
 {evidence_pack.get("prompt_text", "")[:2200]}
 
 INSTRUCTIONS:
 - Recommendation must follow the memo and cited evidence, not book excerpts alone.
-- claims: REQUIRED at least 4 items (2 driver, 2 risk), each with non-empty evidence_ids from the catalog.
+- claims: REQUIRED at least 5 items (2 driver, 3 risk), each with non-empty evidence_ids from the catalog.
 - Share price and upside MUST cite yahoo.current_price and/or yahoo.target_upside_pct when mentioned.
+- Forward P/E: cite yahoo.forward_pe, yahoo.forward_eps (+1y), yahoo.eps_current_year, yahoo.pe_current_year, yahoo.forward_pe_context.
+- GAAP statement EPS YoY (yahoo.eps_yoy) may exceed adjusted EPS; note GAAP basis when citing it.
 - PEG commentary MUST cite yahoo.peg and yahoo.peg_context (growth basis).
-- Named macro/headline (e.g. bank forecasts) MUST cite news.macro.* or news.company.* ids.
-- executive_summary bullets should echo cited claims, not introduce new uncited numbers.
+- EV/EBITDA or P/B "elevated" language MUST include the numeric multiple and cite yahoo.ev_ebitda or yahoo.price_to_book.
+- Earnings beats/misses ONLY from finnhub.earnings_surprise.* catalog lines (actual vs est).
+- Treat Finnhub "inline" quarters as in-line, not a miss; do not call results "mixed" unless at least one clear beat and one clear miss.
+- If MACRO HEADLINES above are non-empty, include exactly one risk claim citing news.macro.0 (or .1).
+- If company headlines mention legal, margins, memory, or costs, one risk claim must cite news.company.*.
+- executive_summary: include a 6–18 month owner horizon; bullets echo cited claims only.
+- review_triggers: exactly two objects with metric_id (yahoo.eps_current_year | yahoo.forward_eps | yahoo.current_price), operator (lt|lte|gt|gte), value (number), stance (HOLD|SELL|BUY). Server validates against the catalog.
+- change_the_call: leave empty string (filled from review_triggers when valid).
 - key_factors and risks: leave empty arrays (claims are source of truth).
 - Do not invent a price target. Do not repeat P/E in prose.
-- literature_note: honest if books did not support the call.
+- literature_note: empty string when no book excerpts were used.
 - Do not use em dashes.
 
 Return strictly JSON:
@@ -317,8 +378,11 @@ Return strictly JSON:
   "executive_summary": ["...", "...", "..."],
   "valuation_view": "...",
   "price_action_view": "...",
-  "macro_view": "...",
-  "change_the_call": "...",
+  "change_the_call": "",
+  "review_triggers": [
+    {{"stance": "HOLD", "metric_id": "yahoo.eps_current_year", "operator": "lt", "value": 19.0}},
+    {{"stance": "HOLD", "metric_id": "yahoo.current_price", "operator": "gt", "value": 560}}
+  ],
   "literature_note": "...",
   "rationale": "",
   "claims": [
@@ -391,10 +455,37 @@ Return strictly JSON:
 
             trace.evidence_present = evidence_pack.get("evidence_present", 0)
             trace.evidence_expected = evidence_pack.get("evidence_expected", 0)
+            claims_before = len(analysis.get("claims") or [])
             analysis, coverage = enforce_citations(
                 analysis, evidence_pack, research_memo=research_memo
             )
             trace.citation_coverage = coverage
+            analysis = apply_grounded_fields(
+                analysis,
+                news_bundle=news_bundle,
+                evidence_pack=evidence_pack,
+                company_data=company_data,
+            )
+            analysis = attach_brief_quality(
+                analysis,
+                news_bundle=news_bundle,
+                evidence_pack=evidence_pack,
+                claims_before=claims_before,
+            )
+            analysis = apply_server_valuation_prose(
+                analysis,
+                evidence_pack=evidence_pack,
+                company_data=company_data,
+            )
+            flagged = flagged_events_for_ui(news_bundle)
+            analysis, brief_status = apply_publish_gate(
+                analysis,
+                citation_coverage=coverage,
+                claims_before=claims_before,
+                flagged_events=flagged or None,
+            )
+            trace.brief_quality_warnings = analysis.get("brief_quality_warnings") or []
+            trace.brief_status = brief_status
 
             formatted_sources = []
             for r in book_rows:
@@ -410,13 +501,11 @@ Return strictly JSON:
                 )
 
             show_literature = bool(formatted_sources)
-            macro_brief = (
-                research_memo.get("macro_view_draft")
-                or evidence_pack.get("macro_brief_raw")
-                or ""
-            )
+            macro_brief = ""
+            if evidence_pack.get("macro_headlines_citable"):
+                macro_brief = (evidence_pack.get("macro_brief_raw") or "")[:400]
             company_news = news_bundle.get("company_news") or []
-            global_news = news_bundle.get("global_news") or []
+            global_news = evidence_pack.get("macro_display_articles") or []
 
             analysis["research_memo"] = research_memo
             analysis["cost_trace"] = trace.to_dict()
@@ -440,7 +529,7 @@ Return strictly JSON:
                 "present": trace.evidence_present,
                 "expected": trace.evidence_expected,
             }
-            return analysis
+            return scrub_withheld_analysis(analysis)
 
         except AnalysisUnavailableError:
             raise

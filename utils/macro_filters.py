@@ -55,6 +55,14 @@ _RATE_CUT_HEADLINE = re.compile(
     re.I,
 )
 
+_FED_RATE_DECISION = re.compile(
+    r"\b("
+    r"fomc|federal reserve|fed\s+(cuts|cut|holds|hold|hikes|hike|raises|raise|decision)|"
+    r"interest rate decision|policy rate|fed funds"
+    r")\b",
+    re.I,
+)
+
 
 def _host(url: str) -> str:
     try:
@@ -90,12 +98,19 @@ def _article_cutoff_dt(pub_iso: str, url: str, max_age_days: int) -> bool:
     return dt < cutoff
 
 
+def is_fed_rate_decision_article(article: Dict[str, Any]) -> bool:
+    text = f"{article.get('title') or ''} {article.get('description') or ''}"
+    return bool(_FED_RATE_DECISION.search(text))
+
+
 def _drop_stale_fed_story(article: Dict[str, Any], pub_iso: str) -> bool:
     title = article.get("title") or ""
     desc = article.get("description") or ""
     url = article.get("url") or ""
     text = f"{title} {desc} {url}"
     lower_title = title.lower()
+    if is_fed_rate_decision_article(article):
+        return False
     if _STALE_ROUNDUP_MARKERS.search(text):
         return True
     if "august-2026" in url.lower() or "august_2026" in url.lower():
@@ -142,6 +157,11 @@ _FOREIGN_INDEX_RE = re.compile(
 
 _OFF_TOPIC_RE = re.compile(
     r"\b(cuba|caribbean|bollywood|cricket world cup|celebrity|royal family)\b",
+    re.I,
+)
+
+_IRA_POLICY_RE = re.compile(
+    r"\binflation reduction act\b|\bIRA\s+(bill|law|subsid|credit|tax)\b",
     re.I,
 )
 
@@ -219,6 +239,8 @@ def macro_relevance_score(article: Dict[str, Any], sector: str = "N/A") -> int:
     )
     if not text.strip():
         return -10
+    if _IRA_POLICY_RE.search(text) and not _US_MACRO_RE.search(text):
+        return -10
     if _OFF_TOPIC_RE.search(text) and not _US_MACRO_RE.search(text):
         return -10
     if _FOREIGN_INDEX_RE.search(text) and not _US_MACRO_RE.search(text):
@@ -260,8 +282,13 @@ def prepare_macro_display(
 
 
 def filter_macro_articles(
-    articles: List[Dict[str, Any]], *, max_age_days: int = 21, limit: int = 5
+    articles: List[Dict[str, Any]],
+    *,
+    max_age_days: int = 7,
+    fed_max_age_days: int = 120,
+    limit: int = 5,
 ) -> List[Dict[str, Any]]:
+    """Non-Fed macro: short recency window. Fed/FOMC rate decisions: kept until superseded (long cap)."""
     cleaned: List[Dict[str, Any]] = []
     for item in articles or []:
         url = (item.get("url") or "").strip()
@@ -270,7 +297,8 @@ def filter_macro_articles(
         pub = resolve_article_published_at(item)
         if not pub:
             continue
-        if _article_cutoff_dt(pub, url, max_age_days):
+        age_limit = fed_max_age_days if is_fed_rate_decision_article(item) else max_age_days
+        if _article_cutoff_dt(pub, url, age_limit):
             continue
         candidate = dict(item)
         candidate["published_at"] = pub

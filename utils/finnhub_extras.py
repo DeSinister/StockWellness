@@ -39,12 +39,35 @@ def fetch_finnhub_extras(ticker: str) -> Dict[str, Any]:
         if er.status_code == 200 and isinstance(er.json(), list):
             rows = []
             for item in er.json()[:4]:
+                actual = item.get("actual")
+                estimate = item.get("estimate")
+                surprise_api = item.get("surprisePercent")
+                computed = None
+                beat_miss = None
+                try:
+                    if actual is not None and estimate is not None and float(estimate) != 0:
+                        est_f = float(estimate)
+                        act_f = float(actual)
+                        computed = round((act_f - est_f) / abs(est_f) * 100, 2)
+                        if abs(computed) < 1.25:
+                            beat_miss = "inline"
+                        elif act_f > est_f:
+                            beat_miss = "beat"
+                        elif act_f < est_f:
+                            beat_miss = "miss"
+                        else:
+                            beat_miss = "inline"
+                except (TypeError, ValueError):
+                    pass
+                surprise_pct = computed if computed is not None else surprise_api
                 rows.append(
                     {
                         "period": item.get("period"),
-                        "actual": item.get("actual"),
-                        "estimate": item.get("estimate"),
-                        "surprise_percent": item.get("surprisePercent"),
+                        "actual": actual,
+                        "estimate": estimate,
+                        "surprise_percent": surprise_pct,
+                        "surprise_percent_api": surprise_api,
+                        "beat_miss": beat_miss,
                     }
                 )
             out["earnings_surprises"] = rows
