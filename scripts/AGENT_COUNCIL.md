@@ -12,6 +12,20 @@ A **multi-agent debate** adds 6–7× LLM cost, latency, and variance. It does *
 
 Use a **council offline** when changing pipeline rules or before a release — not on the hot user path.
 
+## Model diversity (required)
+
+The 2025-12-30 synthesis used **seven reviewers on one model family** — scores and “consensus” are **design opinions**, not regression evidence. Prefer **`scripts/test_publish_gate_fixtures.py`** when gate behavior matters.
+
+For the next council run (**Cursor models only** — no direct OpenAI/Anthropic API from scripts):
+
+1. **Roster:** `scripts/council_personas.json` — each persona has a distinct **`cursor_model`** slug (Gemini, Grok, Claude, GPT, Muse, etc.).
+2. **Manifest:** `python3 scripts/run_architecture_council.py --manifest` — table of `persona_id` → model → Task prompt.
+3. **Briefing:** `python3 scripts/run_architecture_council.py --briefing-only` — attach to every Task (or `@README` + gate files).
+4. **Spawn seven Tasks** in Cursor (`generalPurpose`); set the subagent **model** to that row’s `cursor_model`. Save JSON to `scripts/council_reviews/{persona_id}.json`.
+5. **Merge:** `python3 scripts/merge_council_reviews.py`.
+
+Every review JSON must include `cursor_model`. Fixtures (`test_publish_gate_fixtures.py`) override council scores for gates.
+
 ## What each “agent” critiques (same evidence pack, no new web search)
 
 | Persona | Lens | Questions |
