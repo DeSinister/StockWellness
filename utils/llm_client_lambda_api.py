@@ -17,7 +17,7 @@ from .risk_obligations import (
     obligations_prompt_lines,
 )
 from .valuation_prose import apply_server_valuation_prose
-from .executive_sync import harmonize_executive_summary
+from .executive_sync import attach_recommendation_tie_back, harmonize_executive_summary
 from .fallback_facts import attach_fallback_facts
 from .claude_model import AnalysisUnavailableError, claude_messages_create, extract_message_text
 from .cost_trace import CostTrace, estimate_prompt_tokens
@@ -369,7 +369,8 @@ INSTRUCTIONS:
 - Treat Finnhub "inline" quarters as in-line, not a miss; do not call results "mixed" unless at least one clear beat and one clear miss.
 - If MACRO HEADLINES above are non-empty, include exactly one risk claim citing news.macro.0 (or .1).
 - If company headlines mention legal, margins, memory, or costs, one risk claim must cite news.company.*.
-- executive_summary: include a 6–18 month owner horizon; bullets echo cited claims only.
+- executive_summary: up to 3 bullets with a 6–18 month owner horizon; echo cited claims only.
+  First bullet MUST include the word BUY, HOLD, or SELL matching recommendation.
 - review_triggers: exactly two objects with metric_id (yahoo.eps_current_year | yahoo.forward_eps | yahoo.current_price), operator (lt|lte|gt|gte), value (number), stance (HOLD|SELL|BUY). Server validates against the catalog.
 - change_the_call: leave empty string (filled from review_triggers when valid).
 - key_factors and risks: leave empty arrays (claims are source of truth).
@@ -501,6 +502,10 @@ Return strictly JSON:
                 claims_before=claims_before,
             )
             analysis = harmonize_executive_summary(analysis)
+            analysis = attach_recommendation_tie_back(
+                analysis,
+                symbol=str(company_data.get("symbol") or ""),
+            )
             flagged = flagged_events_for_ui(news_bundle)
             analysis, brief_status = apply_publish_gate(
                 analysis,

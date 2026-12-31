@@ -657,6 +657,22 @@ function renderVerdictBlocks(analysis) {
     if (!root) return;
     root.innerHTML = '';
 
+    const withheld = analysis.verdict_withheld === true;
+    const rationale =
+        !withheld && analysis.recommendation_rationale
+            ? String(analysis.recommendation_rationale).trim()
+            : '';
+    if (rationale) {
+        const section = document.createElement('div');
+        section.className = 'sw-verdict-block sw-verdict-rationale';
+        const h = document.createElement('h3');
+        h.textContent = 'Why this rating';
+        const p = document.createElement('p');
+        p.textContent = noEmDash(rationale);
+        section.append(h, p);
+        root.appendChild(section);
+    }
+
     const summary = analysis.executive_summary;
     if (Array.isArray(summary) && summary.length) {
         const ul = document.createElement('ul');
