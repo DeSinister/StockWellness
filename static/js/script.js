@@ -474,13 +474,17 @@ function displayRecommendation(payload) {
         }
         const priceTargetRange = document.getElementById('priceTargetRange');
         const rangeLabel = document.querySelector('.sw-target-range-label');
-        const rangeText = formatStreetTargetRange(companyData);
-        if (priceTargetRange) {
-            priceTargetRange.textContent = rangeText;
-            priceTargetRange.hidden = !rangeText;
-        }
-        if (rangeLabel) {
-            rangeLabel.hidden = !rangeText;
+        if (!withheld) {
+            const rangeText = formatStreetTargetRange(companyData);
+            if (priceTargetRange) {
+                priceTargetRange.textContent = rangeText;
+                priceTargetRange.hidden = !rangeText;
+            }
+            if (rangeLabel) {
+                rangeLabel.hidden = !rangeText;
+            }
+        } else if (rangeLabel) {
+            rangeLabel.hidden = true;
         }
         
         const rec = withheld
@@ -503,9 +507,22 @@ function displayRecommendation(payload) {
             const custom = analysis.publish_gate_banner;
             let text = '';
             if (status === 'blocked' || analysis.verdict_withheld) {
+                const nr = analysis.no_rating || {};
                 text =
-                    analysis.publish_gate_banner
-                    || 'Publish check failed. No rating or target-based thesis is shown.';
+                    nr.plain_english_reason
+                    || analysis.publish_gate_banner
+                    || 'No rating: this brief did not pass publish checks. Targets and call are hidden.';
+                const flagged = analysis.flagged_events || [];
+                if (flagged.length) {
+                    const heads = flagged
+                        .map((e) => (e && e.title) || '')
+                        .filter(Boolean)
+                        .slice(0, 3)
+                        .join(' · ');
+                    if (heads) {
+                        text += ` Material headlines we expected in risks: ${heads}.`;
+                    }
+                }
             } else if (custom) {
                 text = custom;
             } else if (status === 'degraded') {
@@ -738,16 +755,30 @@ function displayDetailedAnalysis(data) {
             riskFactorsList.innerHTML = '<li>No risk factors data available</li>';
         }
         
+        const suppressMultiples =
+            data.analysis && data.analysis.suppress_valuation_multiples === true;
+
         // Populate fundamentals
         if (data.company_data) {
             const cd = data.company_data;
             const fundamentals = [
                 { label: 'Market Cap', value: formatMarketCap(cd.market_cap) },
-                { label: 'P/E Ratio', value: cd.pe_ratio_display || cd.pe_ratio || 'N/A' },
-                { label: 'Forward P/E', value: cd.forward_pe_display || cd.forward_pe || 'N/A' },
-                { label: 'Price to Book', value: cd.price_to_book_display || cd.price_to_book || 'N/A' },
-                { label: 'Dividend Yield', value: cd.dividend_yield_display || cd.dividend_yield || 'N/A' },
             ];
+            if (!suppressMultiples) {
+                fundamentals.push(
+                    { label: 'P/E Ratio', value: cd.pe_ratio_display || cd.pe_ratio || 'N/A' },
+                    { label: 'Forward P/E', value: cd.forward_pe_display || cd.forward_pe || 'N/A' }
+                );
+            } else {
+                fundamentals.push({
+                    label: 'P/E / PEG',
+                    value: 'Not shown (earnings distortion check)',
+                });
+            }
+            fundamentals.push(
+                { label: 'Price to Book', value: cd.price_to_book_display || cd.price_to_book || 'N/A' },
+                { label: 'Dividend Yield', value: cd.dividend_yield_display || cd.dividend_yield || 'N/A' }
+            );
             
             fundamentals.forEach((fundamental, index) => {
                 const item = document.createElement('div');
@@ -784,10 +815,10 @@ function displayDetailedAnalysis(data) {
                 { label: '1Y return', value: trend.ret_1y_pct != null ? `${trend.ret_1y_pct}%` : 'N/A' },
                 { label: 'Trend alignment', value: humanizeTrendToken('alignment', trend.alignment) },
             ];
-            if (snapExtra.peg_ratio != null) {
+            if (!suppressMultiples && snapExtra.peg_ratio != null) {
                 evidenceRows.push({ label: 'PEG (Yahoo)', value: snapExtra.peg_ratio });
             }
-            if (snapExtra.peg_implied_growth_pct != null) {
+            if (!suppressMultiples && snapExtra.peg_implied_growth_pct != null) {
                 evidenceRows.push({
                     label: 'Implied EPS growth (PEG)',
                     value: `~${snapExtra.peg_implied_growth_pct}%`,
@@ -805,6 +836,13 @@ function displayDetailedAnalysis(data) {
             });
             const pegNote = document.getElementById('pegContextNote');
             if (pegNote) {
+                if (suppressMultiples) {
+                    const note =
+                        (data.analysis && data.analysis.valuation_multiples_note) ||
+                        'Trailing P/E and PEG are hidden when investment gains may distort earnings.';
+                    pegNote.textContent = note;
+                    pegNote.hidden = false;
+                } else {
                 const peg = snapExtra.peg_ratio;
                 const implied = snapExtra.peg_implied_growth_pct;
                 const epsYoy = stmt.eps_yoy_pct;
@@ -816,6 +854,7 @@ function displayDetailedAnalysis(data) {
                 } else {
                     pegNote.hidden = true;
                     pegNote.textContent = '';
+                }
                 }
             }
         }

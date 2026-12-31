@@ -35,6 +35,12 @@ def run_case(label: str, analysis_name: str, ev_name: str, news_name: str, expec
     )
     assert status == expect, (label, status, analysis.get("publish_gate_reasons"))
     if expect == "blocked":
+        assert analysis.get("verdict_status") == "no_rating"
+        assert (analysis.get("no_rating") or {}).get("plain_english_reason")
+        assert "leaked_internal_text" not in (
+            analysis.get("publish_gate_banner") or ""
+        )
+    if expect == "blocked":
         assert analysis.get("verdict_withheld") is True
         assert analysis.get("recommendation") is None
     if expect == "ok":

@@ -22,14 +22,23 @@ _OP_LABEL = {
 }
 
 
-def macro_view_from_bundle(news_bundle: Dict[str, Any]) -> str:
+def macro_view_from_bundle(
+    news_bundle: Dict[str, Any],
+    evidence_pack: Optional[Dict[str, Any]] = None,
+) -> str:
     """Investor-visible macro summary — no evidence IDs or prompt instructions."""
-    global_news = list(news_bundle.get("global_news") or [])
-    src = (
-        news_bundle.get("global_source")
-        or news_bundle.get("global_news_source")
-        or "none"
-    )
+    global_news: List[Any] = []
+    if evidence_pack and evidence_pack.get("macro_headlines_citable"):
+        global_news = list(evidence_pack.get("macro_display_articles") or [])
+    if not global_news:
+        global_news = list(news_bundle.get("global_news") or [])
+    src = evidence_pack.get("global_news_source") if evidence_pack else None
+    if not src:
+        src = (
+            news_bundle.get("global_source")
+            or news_bundle.get("global_news_source")
+            or "none"
+        )
     if not global_news:
         if src in ("offline_stub", "stub"):
             return (
@@ -50,6 +59,47 @@ def macro_view_from_bundle(news_bundle: Dict[str, Any]) -> str:
         f"Macro tape ({src}): {headline_blob}. "
         "Full articles are in section IV; material rate or sector themes should appear in the bear case with source chips."
     )
+
+
+def growth_basis_from_pack(evidence_pack: Dict[str, Any]) -> Dict[str, Any]:
+    def _cat(eid: str) -> Any:
+        for row in evidence_pack.get("catalog") or []:
+            if row.get("id") == eid:
+                return row.get("value")
+        return None
+
+    return {
+        "revenue_yoy_annual_pct": _cat("yahoo.revenue_yoy"),
+        "revenue_yoy_quarter_pct": _cat("yahoo.q.revenue_yoy_pct"),
+        "eps_yoy_gaap_annual_pct": _cat("yahoo.eps_yoy"),
+        "eps_growth_consensus_0y_pct": _cat("yahoo.eps_growth_0y"),
+        "eps_growth_consensus_1y_pct": _cat("yahoo.eps_growth_1y"),
+        "quarterly_status": _cat("yahoo.q.status"),
+    }
+
+
+def cash_basis_from_pack(evidence_pack: Dict[str, Any]) -> Dict[str, Any]:
+    def _cat(eid: str) -> Any:
+        for row in evidence_pack.get("catalog") or []:
+            if row.get("id") == eid:
+                return row.get("value")
+        return None
+
+    fcf = _cat("yahoo.q.fcf")
+    rev_yoy = _cat("yahoo.q.revenue_yoy_pct")
+    op_margin = _cat("yahoo.q.op_margin_pct")
+    capex = _cat("yahoo.q.capex")
+    return {
+        "latest_quarter_fcf": fcf,
+        "fcf_ttm": _cat("yahoo.q.fcf_ttm"),
+        "latest_quarter_fcf_margin_pct": _cat("yahoo.q.fcf_margin_pct"),
+        "latest_quarter_capex": capex,
+        "latest_quarter_capex_to_revenue_pct": _cat("yahoo.q.capex_to_revenue_pct"),
+        "latest_quarter_op_margin_pct": op_margin,
+        "latest_quarter_revenue_yoy_pct": rev_yoy,
+        "segment_revenue_status": _cat("sec.segment_revenue"),
+        "fcf_note": "Quarterly FCF from Yahoo cash flow statement; not adjusted FCF.",
+    }
 
 
 def valuation_basis_from_pack(
@@ -142,8 +192,10 @@ def apply_grounded_fields(
 ) -> Dict[str, Any]:
     """Attach server-owned fields; override LLM macro; prefer validated triggers."""
     out = dict(analysis)
-    out["macro_view"] = macro_view_from_bundle(news_bundle)
+    out["macro_view"] = macro_view_from_bundle(news_bundle, evidence_pack)
     out["valuation_basis"] = valuation_basis_from_pack(evidence_pack, company_data)
+    out["growth_basis"] = growth_basis_from_pack(evidence_pack)
+    out["cash_basis"] = cash_basis_from_pack(evidence_pack)
     triggers, prose = validate_review_triggers(
         out.pop("review_triggers", None), evidence_pack
     )
@@ -152,8 +204,7 @@ def apply_grounded_fields(
         out["change_the_call"] = prose
     elif not (out.get("change_the_call") or "").strip():
         out["change_the_call"] = (
-            "No validated review triggers. Re-run after refreshing estimates or "
-            "supply review_triggers with metric_id in "
-            "yahoo.eps_current_year, yahoo.forward_eps, or yahoo.current_price."
+            "No review trigger passed validation for this run. "
+            "Re-check after the next earnings update or consensus refresh."
         )
     return out

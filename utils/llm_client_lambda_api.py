@@ -10,7 +10,13 @@ import requests
 from .citation_check import enforce_citations
 from .grounded_fields import apply_grounded_fields
 from .brief_quality import attach_brief_quality
-from .publish_gate import apply_publish_gate
+from .publish_gate import apply_publish_gate, scrub_withheld_analysis
+from .risk_obligations import (
+    build_risk_obligations,
+    flagged_events_for_ui,
+    obligations_prompt_lines,
+)
+from .valuation_prose import apply_server_valuation_prose
 from .claude_model import AnalysisUnavailableError, claude_messages_create, extract_message_text
 from .cost_trace import CostTrace, estimate_prompt_tokens
 from .display_format import sanitize_analysis_copy, strip_em_dashes
@@ -151,14 +157,20 @@ class LambdaAPILLMClient:
         trace: CostTrace,
     ) -> Dict[str, Any]:
         company_news = news_bundle.get("company_news") or []
-        global_news = news_bundle.get("global_news") or []
-        macro_brief = evidence_pack.get("macro_brief_raw") or ""
+        display_macro = evidence_pack.get("macro_display_articles") or news_bundle.get(
+            "global_news"
+        ) or []
+        macro_brief = (
+            evidence_pack.get("macro_brief_raw") or ""
+            if evidence_pack.get("macro_headlines_citable")
+            else ""
+        )
 
         company_block = "No company headlines."
         macro_block = "No macro headlines."
         if self.news_api:
             company_block = self._format_news_block(company_news, limit=3, desc_max=160)
-            macro_block = self._format_news_block(global_news, limit=2, desc_max=160)
+            macro_block = self._format_news_block(display_macro, limit=2, desc_max=160)
 
         web_block = ""
         if issuer_hits:
@@ -289,16 +301,32 @@ Rules:
         for hit in issuer_hits:
             web_lines += f"- [{hit.get('evidence_id')}] {hit.get('title')}: {hit.get('description')}\n"
 
-        global_news = news_bundle.get("global_news") or []
+        display_macro = evidence_pack.get("macro_display_articles") or []
+        company_headline_block = "COMPANY HEADLINES (material items first):\n"
+        company_news = news_bundle.get("company_news") or []
+        if company_news:
+            for i, art in enumerate(company_news[:5]):
+                company_headline_block += (
+                    f"- [news.company.{i}] {art.get('title', '')}: "
+                    f"{(art.get('description') or '')[:160]}\n"
+                )
+        else:
+            company_headline_block += "(none in this run)\n"
+
         macro_headline_block = "MACRO HEADLINES (section IV):\n"
-        if global_news:
-            for i, art in enumerate(global_news[:3]):
+        if display_macro and evidence_pack.get("macro_headlines_citable"):
+            for i, art in enumerate(display_macro[:3]):
                 macro_headline_block += (
                     f"- [news.macro.{i}] {art.get('title', '')}: "
                     f"{(art.get('description') or '')[:160]}\n"
                 )
         else:
-            macro_headline_block += "(none in this run)\n"
+            macro_headline_block += "(none citable this run — use macro.not_live; do not cite news.macro.*)\n"
+
+        obligations = build_risk_obligations(
+            news_bundle=news_bundle, evidence_pack=evidence_pack
+        )
+        obligations_block = obligations_prompt_lines(obligations)
 
         prompt = f"""
 You are a professional stock analyst. Using ONLY the research memo, evidence, books, and headlines below,
@@ -315,7 +343,11 @@ BOOK EXCERPTS (principles only, not price forecasts):
 ISSUER WEB HITS:
 {web_lines or "(none)"}
 
+{company_headline_block}
+
 {macro_headline_block}
+
+{obligations_block}
 
 EVIDENCE REMINDER (cite ids in claims):
 {evidence_pack.get("prompt_text", "")[:2200]}
@@ -440,10 +472,17 @@ Return strictly JSON:
                 evidence_pack=evidence_pack,
                 claims_before=claims_before,
             )
+            analysis = apply_server_valuation_prose(
+                analysis,
+                evidence_pack=evidence_pack,
+                company_data=company_data,
+            )
+            flagged = flagged_events_for_ui(news_bundle)
             analysis, brief_status = apply_publish_gate(
                 analysis,
                 citation_coverage=coverage,
                 claims_before=claims_before,
+                flagged_events=flagged or None,
             )
             trace.brief_quality_warnings = analysis.get("brief_quality_warnings") or []
             trace.brief_status = brief_status
@@ -462,13 +501,11 @@ Return strictly JSON:
                 )
 
             show_literature = bool(formatted_sources)
-            macro_brief = (
-                research_memo.get("macro_view_draft")
-                or evidence_pack.get("macro_brief_raw")
-                or ""
-            )
+            macro_brief = ""
+            if evidence_pack.get("macro_headlines_citable"):
+                macro_brief = (evidence_pack.get("macro_brief_raw") or "")[:400]
             company_news = news_bundle.get("company_news") or []
-            global_news = news_bundle.get("global_news") or []
+            global_news = evidence_pack.get("macro_display_articles") or []
 
             analysis["research_memo"] = research_memo
             analysis["cost_trace"] = trace.to_dict()
@@ -492,7 +529,7 @@ Return strictly JSON:
                 "present": trace.evidence_present,
                 "expected": trace.evidence_expected,
             }
-            return analysis
+            return scrub_withheld_analysis(analysis)
 
         except AnalysisUnavailableError:
             raise

@@ -1,6 +1,8 @@
 # StockWellness
 
-One ticker → one **grounded equity brief**: numbered evidence, a research memo, optional book excerpts, and a **BUY / HOLD / SELL** with cited thesis claims. Educational only — not financial advice.
+One ticker → one **grounded equity brief**: numbered evidence, a research memo, optional book excerpts, and usually a **BUY / HOLD / SELL** with cited thesis claims — or **No rating** when publish checks fail (not the same as HOLD). Educational only — not financial advice.
+
+**Limitations (read before ship or demo):** Outputs are model-generated from third-party APIs (Yahoo, Finnhub, news search, Claude). They can be wrong, stale, or incomplete. Numbers are matched to catalog IDs within tolerance; that is **not** independent verification. No personalized advice. Disclaimer also appears in the app About copy and the report UI banner when the brief is degraded or withheld.
 
 This document explains **how a run works** and **why each piece exists**, so you can ship, debug, or extend the pipeline without reverse-engineering the repo.
 
@@ -43,7 +45,7 @@ flowchart TD
   B -->|hit same day + schema| L
 ```
 
-**Cache key:** `ticker` + **calendar day** + `schema` (`CACHE_SCHEMA`, currently `v7-grounded-5`). Bump the schema when the response shape or grounding rules change so old briefs are not reused.
+**Cache key:** `ticker` + **calendar day** + `schema` (`CACHE_SCHEMA`, currently `v7-grounded-12`). Bump the schema when the response shape or grounding rules change so old briefs are not reused.
 
 | Cache TTL | When |
 |-----------|------|
@@ -52,7 +54,28 @@ flowchart TD
 
 **Why cache at all:** Each fresh run costs two Claude calls and external API quota. Same-day repeats are common when tuning UI or demos.
 
+**Which rule wins:** The **expiry time on disk** decides whether a hit is served. The calendar **date in the key** only separates days (yesterday’s file is never reused today). After TTL (~1 h with books, ~21 min without), the same ticker on the same day runs the **full paid pipeline** again even though the key still matches.
+
+**Where cache lives:** JSON files under `cache/` (or `STOCKWELLNESS_CACHE_DIR`). Gunicorn runs **2 workers** (`Dockerfile`); each worker has its own process memory but shares the directory on a single instance. Render restarts wipe a non-persistent disk path — set `STOCKWELLNESS_CACHE_DIR` on a persistent volume if you rely on hits.
+
+**Withheld briefs:** Blocked or degraded briefs that **complete** are cached the same as published ones (full cost already spent). Retries within TTL return the same No-rating outcome without new Claude calls.
+
+**Cache vs publish gate:** Hits skip the LLM but still run **`sanitize_payload_for_gate`**. They do **not** re-run `brief_quality` / `publish_gate` on stored JSON — bump **`CACHE_SCHEMA`** whenever block rules or withhold scrub logic change so same-day entries refresh.
+
 **Why schema in the key:** Prevents serving a pre-grounded brief after a pipeline upgrade.
+
+### Cost and limits (operator)
+
+| Topic | Current behavior |
+|-------|------------------|
+| **Claude calls** | **Two** per fresh run (memo → verdict). JSON parse retry can add **one extra call per stage** on failure; see `analysis.cost_trace.claude_calls`. |
+| **Dollar cost** | Not fixed in docs — read **`analysis.cost_trace`** on a smoke ticker (tokens per stage). Budget using Anthropic console limits/alerts. |
+| **Tavily** | Macro fetch + **at most one** issuer gap search per run. |
+| **Book RAG** | Up to **two** Lambda queries; brief still completes with Section V empty if Lambda fails. |
+| **Abuse** | Optional `STOCKWELLNESS_DAILY_FRESH_CAP` (UTC day, uncached LLM runs only). `GET /stats` includes `daily_fresh_analyze`. Cache hits and preflight-withhold skips do not consume the cap. |
+| **Timeout** | Gunicorn **`--timeout 300`** in `Dockerfile` (env `TIMEOUT=120` in `env_template.txt` is not the Docker command). |
+| **Model** | `ANTHROPIC_MODEL` (default `claude-sonnet-5-6` in `utils/claude_model.py`). |
+| **Telemetry** | Per-run: `analysis.cost_trace` in JSON. Aggregate fulfilled count: `GET /stats`. **`GET /health`**: boolean key presence only, never secret values. |
 
 ---
 
@@ -60,8 +83,8 @@ flowchart TD
 
 | Layer | Responsibility | Trust level |
 |-------|------------------|-------------|
-| **Evidence pack** | Fetch and label facts with stable IDs (`yahoo.*`, `finnhub.*`, `news.*`, `trend.*`) | **Authoritative for numbers** |
-| **Grounded fields** | Server-built macro line, validated review triggers, `valuation_basis` | **Authoritative for consistency** |
+| **Evidence pack** | Fetch and label facts with stable IDs (`yahoo.*`, `finnhub.*`, `news.*`, `trend.*`) | **Source of record for this run** (third-party feeds, not audited) |
+| **Grounded fields** | Server-built macro line, validated review triggers, `valuation_basis` | **Server-owned for consistency** |
 | **Claude** | Research memo + recommendation + **claims** with `evidence_ids` | **Synthesis only** |
 | **Citation checker** | Drop claims with invalid IDs or numbers that don’t match cited evidence | **Gate before UI** |
 | **Publish gate** | Named `block:*` rules; blocked → **No rating** (not HOLD), thesis/targets stripped from API | **Gate before UI** |
@@ -79,8 +102,11 @@ Council synthesis and follow-ups: `scripts/ARCHITECTURE_COUNCIL_SYNTHESIS.md`.
 2. **Yahoo** — `StockAPI.get_company_info`, 6m chart, 5y history for trends.
 3. **`news_api.fetch_news_bundle`** — company + macro in parallel.
 4. **`build_evidence_pack`** — single catalog + prompt text for the model.
-5. **`LambdaAPILLMClient.get_stock_analysis`** — memo → books → verdict → cite → grounded fields.
+5. **`LambdaAPILLMClient.get_stock_analysis`** — memo → books → verdict → `enforce_citations` → `apply_grounded_fields` → `attach_brief_quality` → `apply_publish_gate` → withhold scrub.
 6. **Plotly chart** + `evidence_snapshot` for the report grid.
+7. **`sanitize_payload_for_gate`** on the API response (including cache hits) — fail closed on withheld targets/memo leaks.
+
+If the LLM path throws `AnalysisUnavailableError`, the API returns an error **without** a BUY/HOLD/SELL. Blocked briefs that complete return **No rating** with `verdict_withheld: true`.
 
 **Why Flask + one POST:** The product is a **document**, not a chat. One payload drives the whole scrollable brief.
 
@@ -121,7 +147,8 @@ The evidence pack is the **contract** between data APIs and the LLM.
 | `yahoo.eps_current_year`, `yahoo.pe_current_year` | Yahoo `epsCurrentYear` / `earnings_estimate` **0y** | Verifiers flagged **forward P/E using +1y EPS** (~FY+1) while readers think “next report”. Two lanes are explicit. |
 | `yahoo.forward_eps`, `yahoo.forward_pe` | Yahoo **+1y** consensus | “Forward” in Yahoo’s sense — labeled in catalog text, not left implicit. |
 | `yahoo.eps_yoy` | **GAAP** diluted EPS from annual `financials` | Honest filing-based growth; may diverge from **adjusted** EPS in press releases (OpenAI marks, etc.). |
-| `yahoo.margin_direction` | Operating margin across **annual** columns | Multi-year filing trend — **not** latest quarter; quarter margin must come from `news.company.*` if mentioned. |
+| `yahoo.margin_direction` | Operating margin across **annual** columns | Multi-year filing trend — **not** latest quarter. Latest quarter margin → `yahoo.q.op_margin_pct`. |
+| `yahoo.q.*` (`status`, `period_end`, `revenue_yoy_pct`, `op_margin_pct`, `fcf`, `capex`, `investment_gains`, `net_income`) | `utils/quarterly_facts.py` + yfinance quarterly statements | **`yahoo.q.status`** is `ok` / `partial` / `unavailable`; stale-growth gate applies only when quarterly data is not unavailable. |
 | `finnhub.earnings_surprise.*` | Finnhub `/stock/earnings` | Beat/miss computed from **actual vs estimate**; sub‑1.25% → **in-line** to avoid fake “mixed” quarters on rounding. |
 | `news.company.*`, `news.macro.*` | News bundle | Headlines are first-class evidence; macro claims must cite these IDs. |
 | `macro.feed`, `macro.not_live` | News pipeline metadata | When macro is stub/cache, model must not quote live Treasury levels as if refreshed. |
@@ -140,6 +167,14 @@ The evidence pack is the **contract** between data APIs and the LLM.
 ---
 
 ### `utils/news_api.py` — company + macro news
+
+| Fallback stage | Company news | Rating when unscreened |
+|----------------|--------------|----------------------|
+| Live Finnhub + Tavily/NewsData | `company_news_status: fresh` | Normal gate applies |
+| Empty fetch (no headlines) | `empty` | May publish; material-news rule has nothing to match |
+| Offline stub / placeholder headline | `failed` | **`block:company_news_unscreened`** → No rating |
+
+Macro stub/cache: use `macro.not_live` in the catalog; do not treat placeholder macro headlines as live rate data.
 
 | Decision | Why |
 |----------|-----|
@@ -300,16 +335,18 @@ scripts/run_local.sh   # Local runner helper
 |-----|----------|
 | Prompt leakage in `macro_view` | Server-owned **display** copy (no `news.*` / `Cite` in UI text) — `utils/brief_quality.py` |
 | Macro/company headlines not in risks | `brief_quality_warnings` after citations |
-| Quarterly FCF/capex/Azure | Add catalog fields from quarterly `yfinance` / issuer (see non-goals) |
+| Quarterly FCF/capex (core `yahoo.q.*`) | **Shipped** (`utils/quarterly_facts.py`); segment/Azure still headline-only |
 | Multi-agent debate on every run | **Offline only** — `scripts/AGENT_COUNCIL.md` |
 
 **Publish `block:*` rules** (see `utils/brief_quality.py`, `scripts/test_publish_gate_fixtures.py`):
 
 - `block:leaked_internal_text` — `news.*`, `yahoo.*`, “Cite” in user-visible fields  
 - `block:eps_trailing_forward_gap_unexplained` — trailing EPS >12% above forward or current-year consensus  
-- `block:material_company_news_not_in_risks` — cyber/legal/capital headline, no `news.company.*` risk claim  
+- `block:company_news_unscreened` — stub/failed company feed; cannot run material-news checks  
+- `block:material_company_news_not_in_risks` — material headline must be cited by a **risk** claim on that `news.company.N` ID **that addresses the event** (not an unrelated sentence with the same ID)  
 - `block:stale_growth_annual_without_quarterly_basis` — claim cites annual YoY while `yahoo.q.*` exists  
 - `block:no_cited_claims` — citation gate removed everything  
+- `block:verdict_one_sided_claims` — rating present but missing a cited `driver` or `risk` claim  
 
 Blocked briefs: `recommendation: null`, `verdict_withheld: true`, targets omitted from payload (not HOLD).
 
@@ -324,15 +361,20 @@ Blocked briefs: `recommendation: null`, `verdict_withheld: true`, targets omitte
 | Chat / multi-turn | Product is a **single brief** artifact. |
 | Personalized portfolio advice | Educational disclaimer; no account or holdings model. |
 
-**Future hardening (if you extend):** non-GAAP EPS line from issuer feed; cash-flow/capex block in catalog; structured outputs (Pydantic) for verdict schema instead of prompt-only JSON shape.
+**Future hardening (if you extend):** non-GAAP EPS line from issuer feed; derived cash ratios + cash-claim gates; structured outputs (Pydantic) for verdict schema instead of prompt-only JSON shape.
 
 ---
 
 ## Operational checklist (ship)
 
-1. Push `main`, deploy Render from `Dockerfile`.
-2. Env: all keys above + `NEWS_SKIP_NEWSDATA` if NewsData is still limited.
-3. Smoke: one **fresh** ticker (cache schema bump or new day).
-4. Confirm: macro line matches section IV, claims have chips, triggers name `yahoo.eps_current_year` or `yahoo.forward_eps`.
+1. **Gate code on the branch:** `utils/publish_gate.py`, `utils/brief_quality.py`, `utils/grounded_fields.py`, `utils/quarterly_facts.py`, fixtures — tracked in git and included in the deploy commit (not only README).
+2. `python3 scripts/test_publish_gate_fixtures.py` and `python3 scripts/test_user_facing_prose.py` pass locally.
+3. Push `main`, deploy Render from `Dockerfile`; `SECRET_KEY` set in production.
+4. Env: all keys above + `NEWS_SKIP_NEWSDATA` if NewsData is still limited.
+5. Bump `CACHE_SCHEMA` if payload, **publish gate**, or model default changed.
+6. Smoke: one **fresh** ticker; `GET /health` ok (boolean flags only); note `cost_trace` token totals.
+7. Smoke: `tests/fixtures/publish_gate/googl_bad_*` path blocks → `verdict_status: no_rating`, no targets in JSON.
+8. Repeat same ticker within TTL → cache hit (`cost_trace.cache_hit: true`); response still runs `sanitize_payload_for_gate`.
+9. Confirm: macro line matches section IV, claims have chips; UI shows disclaimer on degraded/withheld briefs.
 
 More user-facing copy: [About page](/about) on the running app.

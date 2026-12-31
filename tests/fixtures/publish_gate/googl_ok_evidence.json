@@ -2,7 +2,10 @@
   "catalog": [
     {"id": "yahoo.trailing_eps", "value": 6.0},
     {"id": "yahoo.forward_eps", "value": 6.3},
+    {"id": "yahoo.q.status", "value": "ok: yfinance quarterly statements"},
     {"id": "yahoo.q.revenue_yoy_pct", "value": 8.1},
+    {"id": "yahoo.q.investment_gains_ttm", "value": 100},
+    {"id": "yahoo.q.net_income_ttm", "value": 50000},
     {"id": "news.company.0", "value": "headline"}
   ]
 }

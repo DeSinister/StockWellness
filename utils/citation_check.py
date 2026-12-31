@@ -8,6 +8,34 @@ from typing import Any, Dict, List, Optional, Set, Tuple
 _NUM_RE = re.compile(
     r"(?<!\w)(-?\d{1,3}(?:,\d{3})*(?:\.\d+)?|-?\d+\.\d+)(%?)(?!\w)"
 )
+_BILLION_RE = re.compile(
+    r"(?<!\w)(-?\d{1,3}(?:,\d{3})*(?:\.\d+)?|-?\d+\.\d+)\s*(?:billion|b\.?|\$b)\b",
+    re.I,
+)
+_MILLION_RE = re.compile(
+    r"(?<!\w)(-?\d{1,3}(?:,\d{3})*(?:\.\d+)?|-?\d+\.\d+)\s*(?:million|m\.?|\$m)\b",
+    re.I,
+)
+_PE_LANES = (
+    (re.compile(r"\btrailing\s+p/?e\b", re.I), ("yahoo.trailing_pe", "yahoo.trailing_pe_sanity")),
+    (re.compile(r"\bforward\s+p/?e\b", re.I), ("yahoo.forward_pe", "yahoo.forward_pe_context")),
+    (
+        re.compile(r"\bp/?e\b(?!\s+ratio)", re.I),
+        ("yahoo.trailing_pe", "yahoo.forward_pe", "yahoo.pe_current_year", "yahoo.trailing_pe_sanity"),
+    ),
+    (re.compile(r"\bpeg\b", re.I), ("yahoo.peg", "yahoo.peg_context")),
+)
+_PE_RELATED_IDS = frozenset(
+    {
+        "yahoo.trailing_pe",
+        "yahoo.forward_pe",
+        "yahoo.peg",
+        "yahoo.pe_current_year",
+        "yahoo.peg_context",
+        "yahoo.forward_pe_context",
+        "yahoo.trailing_pe_sanity",
+    }
+)
 
 
 def _valid_ids(evidence_pack: Dict[str, Any]) -> Set[str]:
@@ -60,6 +88,45 @@ def _numbers_in_text(text: str) -> List[float]:
     return found
 
 
+def _scaled_numbers_in_text(text: str) -> List[float]:
+    scaled: List[float] = []
+    for m in _BILLION_RE.finditer(text or ""):
+        try:
+            scaled.append(float(m.group(1).replace(",", "")) * 1e9)
+        except ValueError:
+            continue
+    for m in _MILLION_RE.finditer(text or ""):
+        try:
+            scaled.append(float(m.group(1).replace(",", "")) * 1e6)
+        except ValueError:
+            continue
+    return scaled
+
+
+def _pe_lane_ok(text: str, evidence_ids: List[str]) -> bool:
+    ids = set(evidence_ids)
+    for rx, required_any in _PE_LANES:
+        if rx.search(text):
+            if not any(r in ids for r in required_any):
+                return False
+    return True
+
+
+def _multiples_suppressed(evidence_pack: Dict[str, Any]) -> bool:
+    try:
+        from .brief_quality import audit_valuation_multiples_unreliable
+
+        return bool(audit_valuation_multiples_unreliable(evidence_pack))
+    except Exception:
+        return False
+
+
+def _macro_ids_valid(evidence_pack: Dict[str, Any]) -> Set[str]:
+    if not evidence_pack.get("macro_headlines_citable"):
+        return set()
+    return {str(x) for x in (evidence_pack.get("macro_headline_ids") or [])}
+
+
 def _number_in_value(num: float, blob: str, *, pct: bool = False) -> bool:
     if not blob:
         return False
@@ -79,12 +146,14 @@ def _number_in_value(num: float, blob: str, *, pct: bool = False) -> bool:
 
 
 def _claim_value_ok(text: str, evidence_ids: List[str], values: Dict[str, str]) -> bool:
-    nums = _numbers_in_text(text)
+    nums = list(_numbers_in_text(text)) + _scaled_numbers_in_text(text)
     if not nums:
         return True
     blobs = [values.get(i, "") for i in evidence_ids]
     for n in nums:
-        pos = text.find(str(n).rstrip('0').rstrip('.'))
+        pos = text.find(str(n).rstrip("0").rstrip("."))
+        if pos < 0:
+            pos = 0
         is_pct = "%" in text[max(0, pos) : max(0, pos) + 12]
         if not any(_number_in_value(n, b, pct=is_pct or "%" in b) for b in blobs):
             return False
@@ -99,6 +168,12 @@ def enforce_citations(
 ) -> Tuple[Dict[str, Any], float]:
     del research_memo  # reserved for memo-id cross-check later
     valid = _valid_ids(evidence_pack)
+    macro_valid = _macro_ids_valid(evidence_pack)
+    if macro_valid:
+        valid |= macro_valid
+    else:
+        valid = {i for i in valid if not str(i).startswith("news.macro.")}
+    suppress_multiples = _multiples_suppressed(evidence_pack)
     values = _catalog_values(evidence_pack)
     claims: List[Dict[str, Any]] = analysis.get("claims") or []
     if not claims:
@@ -115,6 +190,16 @@ def enforce_citations(
         if not good:
             continue
         text = str(claim.get("text") or "")
+        if suppress_multiples:
+            if set(good) & _PE_RELATED_IDS:
+                continue
+            if re.search(r"\b(p/?e|peg)\b", text, re.I):
+                continue
+        if any(str(i).startswith("news.macro.") for i in good) and macro_valid:
+            if not all(str(i) in macro_valid for i in good if str(i).startswith("news.macro.")):
+                continue
+        if not _pe_lane_ok(text, good):
+            continue
         if not _claim_value_ok(text, good, values):
             continue
         value_ok += 1

@@ -8,8 +8,16 @@ from typing import Any, Dict, List, Optional
 from .evidence_labels import humanize_trend_field
 from .finnhub_extras import fetch_finnhub_extras
 from .stock_api import StockAPI
+from .macro_filters import filter_macro_articles, prepare_macro_display
 from .quarterly_facts import fetch_quarterly_facts
 from .trend_analysis import compute_trend_block, format_trend_for_prompt
+
+_QUARTERLY_UNAVAILABLE_HINTS = (
+    ("yahoo.q.revenue_yoy_pct", "Revenue YoY % (latest quarter)"),
+    ("yahoo.q.op_margin_pct", "Operating margin % (latest quarter)"),
+    ("yahoo.q.fcf", "Free cash flow (latest quarter)"),
+    ("yahoo.q.investment_gains_ttm", "Investment gains TTM"),
+)
 
 _FIN_GUIDANCE = ("guidance", "outlook", "forecast", "earnings", "quarter", "eps")
 _FIN_BUYBACK = ("buyback", "repurchase", "share repurchase")
@@ -152,6 +160,40 @@ def _yahoo_consensus_eps(ticker: str, raw_info: Dict[str, Any]) -> Dict[str, Opt
     return out
 
 
+def _consensus_eps_growth_pct(
+    newer: Optional[float], older: Optional[float]
+) -> Optional[float]:
+    n = _safe_float(newer)
+    o = _safe_float(older)
+    if n is None or o in (None, 0):
+        return None
+    return round((n - o) / abs(o) * 100, 2)
+
+
+def _eps_trailing_consensus_bridge_note(
+    trailing_eps: Optional[float],
+    eps_current_year: Optional[float],
+    forward_eps: Optional[float],
+) -> Optional[str]:
+    t = _safe_float(trailing_eps)
+    if t is None or t <= 0:
+        return None
+    parts: List[str] = []
+    cy = _safe_float(eps_current_year)
+    if cy is not None and cy > 0 and t > 1.12 * cy:
+        parts.append(
+            f"Trailing GAAP EPS {t} is >12% above 0y consensus {cy} — cite this bridge if explaining the gap (investment gains / non-GAAP)."
+        )
+    fw = _safe_float(forward_eps)
+    if fw is not None and fw > 0 and t > 1.12 * fw:
+        parts.append(
+            f"Trailing GAAP EPS {t} is >12% above +1y consensus {fw}."
+        )
+    if cy is not None and cy > 0 and fw is not None and fw > 0 and t > 1.12 * min(cy, fw):
+        pass  # covered above
+    return " ".join(parts) if parts else None
+
+
 def _forward_pe_context(
     forward_pe: Any,
     forward_eps: Optional[float],
@@ -277,6 +319,11 @@ def build_evidence_pack(
     eps_current_year = eps_lane.get("current_year")
     pe_current_year = eps_lane.get("pe_current_year")
     trailing_eps = _safe_float(raw_info.get("trailingEps"))
+    eps_growth_0y = _consensus_eps_growth_pct(eps_current_year, trailing_eps)
+    eps_growth_1y = _consensus_eps_growth_pct(forward_eps, eps_current_year)
+    eps_bridge = _eps_trailing_consensus_bridge_note(
+        trailing_eps, eps_current_year, forward_eps
+    )
     forward_pe_ctx = _forward_pe_context(
         company_data.get("forward_pe"),
         forward_eps,
@@ -285,6 +332,18 @@ def build_evidence_pack(
         pe_current_year=pe_current_year,
     )
     macro_source = news_bundle.get("global_source") or news_bundle.get("global_news_source") or "none"
+    filtered_macro = filter_macro_articles(global_news, limit=5) if global_news else []
+    display_macro = prepare_macro_display(filtered_macro, sector=sector, limit=3)
+    display_macro = [
+        a
+        for a in display_macro
+        if (a.get("source") or "").lower() != "offline_stub"
+        and "placeholder (offline)" not in (a.get("title") or "").lower()
+    ]
+    macro_citable = macro_source not in ("offline_stub", "stub", "none") and bool(display_macro)
+    macro_headline_ids = (
+        [f"news.macro.{i}" for i in range(len(display_macro[:3]))] if macro_citable else []
+    )
 
     catalog: List[Dict[str, Any]] = [
         _catalog_entry("yahoo.current_price", "Share price (Yahoo / last close)", spot),
@@ -303,6 +362,21 @@ def build_evidence_pack(
             stmt.get("eps_yoy_pct"),
         ),
         _catalog_entry(
+            "yahoo.eps_growth_0y",
+            "Implied EPS growth % (0y consensus vs trailing GAAP EPS)",
+            eps_growth_0y,
+        ),
+        _catalog_entry(
+            "yahoo.eps_growth_1y",
+            "Implied EPS growth % (+1y vs 0y consensus)",
+            eps_growth_1y,
+        ),
+        _catalog_entry(
+            "yahoo.eps_bridge",
+            "Trailing vs consensus EPS gap note (server)",
+            eps_bridge,
+        ),
+        _catalog_entry(
             "yahoo.eps_current_year",
             "Current fiscal-year consensus EPS (Yahoo 0y)",
             eps_current_year,
@@ -318,13 +392,18 @@ def build_evidence_pack(
             stmt.get("margin_direction"),
         ),
         _catalog_entry(
+            "yahoo.q.status",
+            "Quarterly facts status (ok | partial | unavailable)",
+            quarterly.get("status_display"),
+        ),
+        _catalog_entry(
             "yahoo.q.period_end",
             "Latest reported quarter (yfinance)",
             quarterly.get("period_end"),
         ),
         _catalog_entry(
             "yahoo.q.revenue_yoy_pct",
-            "Revenue YoY % (latest quarter vs prior quarter)",
+            "Revenue YoY % (latest quarter vs same quarter prior year)",
             quarterly.get("revenue_yoy_pct"),
         ),
         _catalog_entry(
@@ -333,11 +412,46 @@ def build_evidence_pack(
             quarterly.get("op_margin_pct"),
         ),
         _catalog_entry("yahoo.q.fcf", "Free cash flow (latest quarter)", quarterly.get("fcf")),
+        _catalog_entry(
+            "yahoo.q.fcf_ttm",
+            "Free cash flow TTM sum (4 quarters, Yahoo cash flow stmt)",
+            quarterly.get("fcf_ttm"),
+        ),
+        _catalog_entry(
+            "yahoo.q.fcf_margin_pct",
+            "FCF margin % (latest quarter FCF / revenue)",
+            quarterly.get("fcf_margin_pct"),
+        ),
         _catalog_entry("yahoo.q.capex", "Capex (latest quarter)", quarterly.get("capex")),
+        _catalog_entry(
+            "yahoo.q.capex_to_revenue_pct",
+            "Capex intensity % (latest quarter capex / revenue)",
+            quarterly.get("capex_to_revenue_pct"),
+        ),
         _catalog_entry(
             "yahoo.q.investment_gains",
             "Investment gains/losses (latest quarter income stmt)",
             quarterly.get("investment_gains"),
+        ),
+        _catalog_entry(
+            "yahoo.q.investment_gains_ttm",
+            "Investment gains/losses TTM sum (4 quarters, pre-tax)",
+            quarterly.get("investment_gains_ttm"),
+        ),
+        _catalog_entry(
+            "yahoo.q.net_income_ttm",
+            "Net income TTM sum (4 quarters)",
+            quarterly.get("net_income_ttm"),
+        ),
+        _catalog_entry(
+            "yahoo.q.investment_gains_ttm_per_share_est",
+            "After-tax TTM investment gains per share (estimate)",
+            quarterly.get("investment_gains_ttm_per_share_est"),
+        ),
+        _catalog_entry(
+            "yahoo.q.investment_gains_ttm_note",
+            "TTM investment gains basis note (estimate)",
+            quarterly.get("investment_gains_ttm_note"),
         ),
         _catalog_entry(
             "yahoo.q.net_income",
@@ -388,12 +502,19 @@ def build_evidence_pack(
         _catalog_entry("capital.buyback", "Buyback signal", "available" if buyback_available else "unavailable", buyback_available),
         _catalog_entry("macro.feed", "Macro headline feed", macro_source),
     ]
-    if macro_source in ("stub", "cache", "prior_report", "none"):
+    if not macro_citable or macro_source in (
+        "stub",
+        "cache",
+        "prior_report",
+        "none",
+        "offline_stub",
+        "cached_report",
+    ):
         catalog.append(
             _catalog_entry(
                 "macro.not_live",
                 "Macro refresh status",
-                "Headlines may be cached or offline; do not state live Treasury yields or Fed odds unless in a cited headline id.",
+                "Macro headlines are cached, offline, or filtered out; do not cite news.macro.* or state live Fed/Treasury odds.",
             )
         )
 
@@ -416,7 +537,18 @@ def build_evidence_pack(
                 f"{art.get('title', '')[:100]} — {desc}".strip(" —"),
             )
         )
-    for i, art in enumerate(global_news[:3]):
+
+    catalog.append(
+        _catalog_entry(
+            "sec.segment_revenue",
+            "Business segment revenue (SEC filing)",
+            "unavailable: segment breakdown not ingested (no EDGAR pipeline in this product)",
+            available=False,
+        )
+    )
+
+    macro_for_catalog = display_macro[:3] if macro_citable else []
+    for i, art in enumerate(macro_for_catalog):
         eid = f"news.macro.{i}"
         desc = (art.get("description") or "")[:220]
         src = art.get("source") or "Macro"
@@ -458,13 +590,23 @@ def build_evidence_pack(
         "buyback": not buyback_available and not _headline_hits(company_news, _FIN_BUYBACK),
     }
 
+    if spot and trailing_eps and trailing_eps > 0 and trailing_pe_f:
+        implied = round(spot / trailing_eps, 2)
+        catalog.append(
+            _catalog_entry(
+                "yahoo.trailing_pe_sanity",
+                "Implied trailing P/E from spot / trailing GAAP EPS (check)",
+                f"price/eps={implied}; Yahoo trailing P/E={trailing_pe_f}",
+            )
+        )
+
     prompt_text = format_evidence_prompt(
         company_data=company_data,
         catalog=catalog,
         trend=trend,
         peers=peer_snapshot,
         finnhub=finnhub,
-        macro_brief=macro_brief_raw,
+        macro_brief=macro_brief_raw if macro_citable else "",
     )
 
     return {
@@ -484,6 +626,9 @@ def build_evidence_pack(
         "prompt_text": prompt_text,
         "macro_brief_raw": macro_brief_raw,
         "global_news_source": macro_source,
+        "macro_display_articles": display_macro,
+        "macro_headlines_citable": macro_citable,
+        "macro_headline_ids": macro_headline_ids,
         "spot_price": spot,
         "target_upside_pct": upside_pct,
         "peg_ratio": peg_ratio,
@@ -512,6 +657,7 @@ def format_evidence_prompt(
         "Macro claims must cite news.macro.* ids when naming a forecast or headline; align macro_view with those headlines.",
         "",
     ]
+    by_id = {str(r.get("id")): r for r in catalog if r.get("id")}
     for row in catalog:
         if not row.get("available", True):
             continue
@@ -519,6 +665,15 @@ def format_evidence_prompt(
         if val in (None, "", "N/A"):
             continue
         lines.append(f"- [{row['id']}] {row['label']}: {val}")
+    missing_q = []
+    for eid, label in _QUARTERLY_UNAVAILABLE_HINTS:
+        row = by_id.get(eid)
+        if not row or row.get("value") in (None, "", "N/A", "unavailable"):
+            missing_q.append(f"- [{eid}] {label}: unavailable (do not invent)")
+    if missing_q:
+        lines.append("")
+        lines.append("QUARTERLY GAPS (explicit):")
+        lines.extend(missing_q)
     if peers:
         lines.append("")
         lines.append("PEERS:")
