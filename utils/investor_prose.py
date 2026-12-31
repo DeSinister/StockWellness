@@ -16,6 +16,8 @@ _JARGON_PATTERNS: List[re.Pattern] = [
     re.compile(r"bear case with", re.I),
     re.compile(r"\bcite\s+news\.", re.I),
     re.compile(r"\bmetric_id\b", re.I),
+    re.compile(r"multiples-based cheap/rich", re.I),
+    re.compile(r"not just the latest tick", re.I),
     re.compile(r"\bevidence_id\b", re.I),
 ]
 

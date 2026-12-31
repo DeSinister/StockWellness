@@ -165,6 +165,49 @@ def audit_distorted_gaap_growth_framing(
     return []
 
 
+_DEV_PROSE = re.compile(
+    r"multiples-based cheap/rich|not just the latest tick|catalog notation",
+    re.I,
+)
+
+
+def audit_developer_wording(analysis: Dict[str, Any]) -> List[str]:
+    for field, blob in _visible_analysis_strings(analysis):
+        if _DEV_PROSE.search(blob or ""):
+            return ["block:developer_wording_in_investor_copy"]
+    return []
+
+
+def audit_raw_large_numbers(analysis: Dict[str, Any]) -> List[str]:
+    pat = re.compile(r"(?<![\d.])(-?\d{7,}(?:\.\d+)?)(?![\d.])")
+    for field, blob in _visible_analysis_strings(analysis):
+        if pat.search(blob or ""):
+            return ["block:unformatted_large_number_in_copy"]
+    return []
+
+
+def audit_fcf_consistency(
+    analysis: Dict[str, Any],
+    evidence_pack: Dict[str, Any],
+) -> List[str]:
+    from .cash_flow_canonical import catalog_fcf_values, fcf_matches
+
+    fcf_q, fcf_ttm = catalog_fcf_values(evidence_pack)
+    qs = evidence_pack.get("quarterly_summary") or {}
+    snap_q = qs.get("fcf")
+    snap_ttm = qs.get("fcf_ttm")
+    if not fcf_matches(fcf_q, snap_q):
+        return ["block:fcf_quarter_mismatch"]
+    if not fcf_matches(fcf_ttm, snap_ttm):
+        return ["block:fcf_ttm_mismatch"]
+    cash = analysis.get("cash_basis") or {}
+    if cash and not fcf_matches(fcf_q, cash.get("latest_quarter_fcf")):
+        return ["block:fcf_quarter_mismatch"]
+    if cash and fcf_ttm is not None and not fcf_matches(fcf_ttm, cash.get("fcf_ttm")):
+        return ["block:fcf_ttm_mismatch"]
+    return []
+
+
 def audit_executive_peer_performance(analysis: Dict[str, Any]) -> List[str]:
     peerish = re.compile(r"\b(outperform|peers|hyperscaler|sector peers)\b", re.I)
     for i, part in enumerate(analysis.get("executive_summary") or []):
@@ -434,10 +477,15 @@ def attach_brief_quality(
     evidence_pack: Dict[str, Any],
     claims_before: int | None = None,
 ) -> Dict[str, Any]:
-    from .claim_sanitize import apply_eps_distortion_framing, polish_visible_investor_copy
+    from .claim_sanitize import (
+        apply_eps_distortion_framing,
+        polish_visible_investor_copy,
+        strengthen_fcf_risk_claims,
+    )
 
     out = polish_visible_investor_copy(dict(analysis))
     out = apply_eps_distortion_framing(out, evidence_pack)
+    out = strengthen_fcf_risk_claims(out, evidence_pack)
     warnings: List[str] = []
     warnings.extend(audit_user_facing_analysis(out))
     warnings.extend(audit_eps_gap_explained_in_claims(out, evidence_pack))
@@ -453,6 +501,9 @@ def attach_brief_quality(
     warnings.extend(audit_vague_capex_risk_claims(out))
     warnings.extend(audit_ungrounded_segment_metrics(out))
     warnings.extend(audit_distorted_gaap_growth_framing(out, evidence_pack))
+    warnings.extend(audit_fcf_consistency(out, evidence_pack))
+    warnings.extend(audit_developer_wording(out))
+    warnings.extend(audit_raw_large_numbers(out))
     warnings.extend(audit_executive_peer_performance(out))
     warnings.extend(audit_review_trigger_sell_path(out))
     warnings.extend(audit_verdict_claim_balance(out))

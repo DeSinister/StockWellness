@@ -20,4 +20,4 @@ def test_limits_name_external_apis():
 
 def test_amzn_aws_gap():
     text = coverage_limitations_for({"symbol": "AMZN", "sector": "Consumer Cyclical"})
-    assert "AWS" in text
+    assert text == "AWS segment growth and adjusted earnings are not covered."

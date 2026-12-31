@@ -5,6 +5,8 @@ from __future__ import annotations
 import re
 from typing import Any, Dict, List, Optional, Tuple
 
+from .cash_flow_canonical import reconcile_quarterly_fcf
+
 _GAIN_ROW_RE = re.compile(
     r"(gain|loss).*(investment|security|equity|marketable)",
     re.I,
@@ -254,8 +256,16 @@ def fetch_quarterly_facts(ticker: str) -> Dict[str, Any]:
             if "Free Cash Flow" in qcf.index:
                 fcf_row = qcf.loc["Free Cash Flow"]
                 fcf_direct = _safe_float(fcf_row.get(latest))
+            ocf_row = None
+            cap_row = None
             if "Operating Cash Flow" in qcf.index:
-                ocf = _safe_float(qcf.loc["Operating Cash Flow"].get(latest))
+                ocf_row = qcf.loc["Operating Cash Flow"]
+                ocf = _safe_float(ocf_row.get(latest))
+                out["operating_cash_flow"] = ocf
+            for cap_key in ("Capital Expenditure", "Capital Expenditures"):
+                if cap_key in qcf.index:
+                    cap_row = qcf.loc[cap_key]
+                    break
 
             if fcf_direct is not None:
                 out["fcf"] = fcf_direct
@@ -264,22 +274,16 @@ def fetch_quarterly_facts(ticker: str) -> Dict[str, Any]:
 
             if fcf_row is not None:
                 out["fcf_ttm"] = _sum_columns(fcf_row, cols, 4)
-            elif "Operating Cash Flow" in qcf.index and capex_val is not None:
-                ocf_row = qcf.loc["Operating Cash Flow"]
-                cap_row = None
-                for cap_key in ("Capital Expenditure", "Capital Expenditures"):
-                    if cap_key in qcf.index:
-                        cap_row = qcf.loc[cap_key]
-                        break
-                if cap_row is not None:
-                    ttm_parts: List[float] = []
-                    for col in cols[:4]:
-                        o = _safe_float(ocf_row.get(col))
-                        c = _safe_float(cap_row.get(col))
-                        if o is not None and c is not None:
-                            ttm_parts.append(o - abs(c))
-                    if ttm_parts:
-                        out["fcf_ttm"] = round(sum(ttm_parts), 2)
+
+            if ocf_row is not None and cap_row is not None:
+                ttm_parts: List[float] = []
+                for col in cols[:4]:
+                    o = _safe_float(ocf_row.get(col))
+                    c = _safe_float(cap_row.get(col))
+                    if o is not None and c is not None:
+                        ttm_parts.append(o - abs(c))
+                if ttm_parts:
+                    out["fcf_ttm_computed"] = round(sum(ttm_parts), 2)
 
         rev_latest = out.get("revenue")
         if rev_latest and rev_latest > 0:
@@ -289,4 +293,5 @@ def fetch_quarterly_facts(ticker: str) -> Dict[str, Any]:
                 out["capex_to_revenue_pct"] = round(float(capex_val) / float(rev_latest) * 100, 2)
     except Exception:
         out["status_reason"] = "fetch error"
+    out = reconcile_quarterly_fcf(out)
     return _apply_quarterly_status(out)

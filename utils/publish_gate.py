@@ -302,10 +302,25 @@ def apply_publish_gate(
     elif status == "degraded":
         out.pop("no_rating", None)
         out["verdict_status"] = "rated"
-        out["publish_gate_banner"] = (
-            "Brief completeness warning: some tape or valuation multiples may be incomplete. "
-            "Read sections II and IV alongside the rating."
-        )
+        parts = ["Brief completeness warning:"]
+        if any("pe_peg_unreliable" in r or "pe_distortion" in r for r in degrade_rules):
+            parts.append(
+                "trailing P/E and PEG may be hidden or unreliable because investment income "
+                "can distort GAAP earnings;"
+            )
+        if any("sparse_review_triggers" in r for r in degrade_rules):
+            parts.append("fewer review triggers than we aim for;")
+        if any("peer_claim" in r for r in degrade_rules):
+            parts.append("an executive bullet lacked a matching cited claim;")
+        if any("buy_without_sell" in r for r in degrade_rules):
+            parts.append("no SELL-path review trigger on a BUY call;")
+        if len(parts) == 1:
+            parts.append(
+                "some tape or valuation context may be incomplete."
+            )
+        else:
+            parts.append(" read sections II and IV alongside the rating.")
+        out["publish_gate_banner"] = " ".join(parts)
         if any("pe_distortion_check_incomplete" in r for r in degrade_rules):
             out["valuation_multiples_note"] = _INCOMPLETE_DISTORTION_NOTE
         if any("pe_peg_unreliable_other_income" in r for r in degrade_rules):

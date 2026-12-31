@@ -98,29 +98,17 @@ def cash_basis_from_pack(evidence_pack: Dict[str, Any]) -> Dict[str, Any]:
                 return row.get("value")
         return None
 
-    fcf = _cat("yahoo.q.fcf")
+    qs = evidence_pack.get("quarterly_summary") or {}
+    fcf = qs.get("fcf") if qs.get("fcf") is not None else _cat("yahoo.q.fcf")
+    fcf_ttm = qs.get("fcf_ttm") if qs.get("fcf_ttm") is not None else _cat("yahoo.q.fcf_ttm")
     rev_yoy = _cat("yahoo.q.revenue_yoy_pct")
     op_margin = _cat("yahoo.q.op_margin_pct")
     capex = _cat("yahoo.q.capex")
-    fcf_source = "yahoo"
-    try:
-        yahoo_f = float(fcf) if fcf is not None else None
-    except (TypeError, ValueError):
-        yahoo_f = None
-    sec_ocf = _cat("sec.ocf_latest_q_usd")
-    sec_capex = _cat("sec.capex_latest_q_usd")
-    try:
-        if sec_ocf is not None and sec_capex is not None:
-            sec_fcf = float(sec_ocf) - float(sec_capex)
-            if yahoo_f is not None and yahoo_f * sec_fcf < 0:
-                fcf = round(sec_fcf, 2)
-                fcf_source = "sec_ocf_minus_capex"
-    except (TypeError, ValueError):
-        pass
+    definition = qs.get("fcf_definition") or _cat("yahoo.q.fcf_definition")
     return {
         "latest_quarter_fcf": fcf,
-        "fcf_source": fcf_source,
-        "fcf_ttm": _cat("yahoo.q.fcf_ttm"),
+        "fcf_source": definition or "catalog",
+        "fcf_ttm": fcf_ttm,
         "latest_quarter_fcf_margin_pct": _cat("yahoo.q.fcf_margin_pct"),
         "latest_quarter_capex": capex,
         "latest_quarter_capex_to_revenue_pct": _cat("yahoo.q.capex_to_revenue_pct"),
@@ -194,6 +182,10 @@ def validate_review_triggers(
         if op not in _OP_LABEL:
             continue
         basis = catalog.get(metric_id)
+        from .cash_flow_canonical import trigger_predicate_met
+
+        if trigger_predicate_met(op, threshold, basis):
+            continue
         row_out = {
             "stance": stance,
             "metric_id": metric_id,
@@ -204,9 +196,17 @@ def validate_review_triggers(
         kept.append(row_out)
         op_word = _OP_LABEL[op]
         label = evidence_chip_label(metric_id)
+        from .cash_flow_canonical import format_fcf_for_prose
+
+        if metric_id in ("yahoo.q.fcf", "yahoo.q.capex"):
+            basis_show = format_fcf_for_prose(basis) or f"{basis:g}"
+            thresh_show = format_fcf_for_prose(threshold) or f"{threshold:g}"
+        else:
+            basis_show = f"{basis:g}" if basis is not None else "n/a"
+            thresh_show = f"{threshold:g}"
         lines.append(
-            f"Revisit toward {stance} if {label} is {op_word} {threshold:g} "
-            f"(about {basis} when this brief was generated)."
+            f"Revisit toward {stance} if {label} is {op_word} {thresh_show} "
+            f"(about {basis_show} when this brief was generated)."
         )
 
     if not lines:

@@ -146,6 +146,16 @@ def valuation_view_from_basis(
     elif q_margin is not None:
         parts.append(f"Latest quarter operating margin about {q_margin:g}%.")
 
+    fcf_ttm = cash_basis.get("fcf_ttm")
+    if fcf_ttm is not None:
+        try:
+            ttm_neg = float(fcf_ttm) < 0
+        except (TypeError, ValueError):
+            ttm_neg = False
+        ttm_bit = f"Trailing four-quarter free cash flow about {_format_usd_billions(fcf_ttm)}"
+        if ttm_neg:
+            ttm_bit += " (net cash outflow; OCF minus gross capex by quarter)"
+        parts.append(ttm_bit + ".")
     if fcf_q is not None:
         try:
             fcf_neg = float(fcf_q) < 0
@@ -156,9 +166,9 @@ def valuation_view_from_basis(
             fcf_bit += " (net cash outflow in the quarter)"
         if fcf_yoy is not None:
             fcf_bit += f" ({fcf_yoy:+.1f}% YoY)"
-        src = cash_basis.get("fcf_source")
-        if src == "sec_ocf_minus_capex":
-            fcf_bit += " (SEC filing OCF minus capex; Yahoo line differed)"
+        defn = cash_basis.get("fcf_source")
+        if defn and "operating_cash_flow" in str(defn):
+            fcf_bit += " (operating cash flow minus gross capex)"
         parts.append(fcf_bit + ".")
     if capex_q is not None:
         parts.append(f"Latest quarter capex about {_format_usd_billions(capex_q)}.")
@@ -206,9 +216,7 @@ def price_action_view_from_trend(
         chunks.append(f"3-month move vs SPY about {vs_spy:+.1f} pp.")
     if rsi is not None:
         label = f" ({rsi_label})" if rsi_label else ""
-        chunks.append(
-            f"RSI (14) about {rsi}{label} (last 14 sessions, not just the latest tick)."
-        )
+        chunks.append(f"RSI (14) about {rsi}{label}.")
     if rsi_label == "overbought" and rec == "BUY":
         chunks.append(
             "Momentum looks stretched; a BUY here assumes fundamentals matter more than entry timing."
@@ -219,8 +227,6 @@ def price_action_view_from_trend(
         )
     if not chunks:
         chunks.append("Price history is in section I; moves are descriptive, not forecasts.")
-    if suppress_multiples:
-        chunks.append("Multiples-based cheap/rich labels were not applied to price action.")
     return " ".join(chunks)
 
 
