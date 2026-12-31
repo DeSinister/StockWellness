@@ -26,14 +26,16 @@ def sanitize_analysis_copy(value: Any) -> Any:
 
 
 def format_dividend_yield(value) -> str:
-    if value is None or value == "N/A":
-        return "N/A"
+    if value is None or value == "N/A" or value == "":
+        return "No dividend"
     try:
         num = float(value)
     except (TypeError, ValueError):
+        if str(value).strip().lower() in ("none", "0", "0.0"):
+            return "No dividend"
         return str(value)
     if num <= 0:
-        return "N/A"
+        return "No dividend"
     # Yahoo often returns decimal (0.0085) not percent
     pct = num * 100 if num < 0.2 else num
     return f"{pct:.2f}%"

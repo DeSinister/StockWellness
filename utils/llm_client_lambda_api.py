@@ -18,7 +18,7 @@ from .risk_obligations import (
 )
 from .valuation_prose import apply_server_valuation_prose
 from .executive_sync import attach_recommendation_tie_back, harmonize_executive_summary
-from .fallback_facts import attach_fallback_facts
+from .fallback_facts import attach_fallback_facts, build_fallback_facts
 from .claude_model import AnalysisUnavailableError, claude_messages_create, extract_message_text
 from .cost_trace import CostTrace, estimate_prompt_tokens
 from .display_format import sanitize_analysis_copy, strip_em_dashes
@@ -518,6 +518,8 @@ Return strictly JSON:
                 claims_before=claims_before,
                 flagged_events=flagged or None,
             )
+            if brief_status == "blocked":
+                analysis["fallback_facts"] = build_fallback_facts(evidence_pack)
             trace.brief_quality_warnings = analysis.get("brief_quality_warnings") or []
             trace.brief_status = brief_status
 

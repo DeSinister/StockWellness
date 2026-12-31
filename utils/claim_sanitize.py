@@ -48,6 +48,41 @@ def polish_visible_investor_copy(analysis: Dict[str, Any]) -> Dict[str, Any]:
     return out
 
 
+_DISTORTION_NOTE = (
+    " Prior-year filed GAAP EPS may be inflated by investment income; "
+    "use consensus-year earnings for valuation, not trailing GAAP alone."
+)
+
+
+def apply_eps_distortion_framing(
+    analysis: Dict[str, Any],
+    evidence_pack: Dict[str, Any],
+) -> Dict[str, Any]:
+    """Append server-owned distortion caveat so publish gate does not block fixable copy."""
+    from .earnings_distortion import should_suppress_valuation_multiples
+
+    if not should_suppress_valuation_multiples(evidence_pack):
+        return analysis
+    out = dict(analysis)
+    claims_out: List[Dict[str, Any]] = []
+    for row in out.get("claims") or []:
+        if not isinstance(row, dict):
+            continue
+        c = dict(row)
+        ids = {str(x) for x in (c.get("evidence_ids") or [])}
+        text = str(c.get("text") or "").strip()
+        if (
+            "yahoo.eps_prior_fy_gaap" in ids
+            and re.search(r"\d+(?:\.\d+)?\s*%", text)
+            and not re.search(r"investment|distort|non-operat", text, re.I)
+        ):
+            text = text.rstrip(" .") + "." + _DISTORTION_NOTE
+            c["text"] = text
+        claims_out.append(c)
+    out["claims"] = claims_out
+    return out
+
+
 def sanitize_claims_for_display(claims: List[Dict[str, Any]]) -> List[Dict[str, Any]]:
     cleaned: List[Dict[str, Any]] = []
     for row in claims or []:

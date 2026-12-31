@@ -162,12 +162,6 @@ def audit_distorted_gaap_growth_framing(
             continue
         if not re.search(r"consensus|forward|current.?year", text, re.I):
             return ["block:gaap_eps_growth_without_consensus_framing"]
-        if not re.search(
-            r"investment|distort|non-operat|bases differ|not comparable|filed",
-            text,
-            re.I,
-        ):
-            return ["block:gaap_eps_growth_without_distortion_caveat"]
     return []
 
 
@@ -440,9 +434,10 @@ def attach_brief_quality(
     evidence_pack: Dict[str, Any],
     claims_before: int | None = None,
 ) -> Dict[str, Any]:
-    from .claim_sanitize import polish_visible_investor_copy
+    from .claim_sanitize import apply_eps_distortion_framing, polish_visible_investor_copy
 
     out = polish_visible_investor_copy(dict(analysis))
+    out = apply_eps_distortion_framing(out, evidence_pack)
     warnings: List[str] = []
     warnings.extend(audit_user_facing_analysis(out))
     warnings.extend(audit_eps_gap_explained_in_claims(out, evidence_pack))

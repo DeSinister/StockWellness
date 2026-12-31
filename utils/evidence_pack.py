@@ -809,6 +809,7 @@ def build_evidence_pack(
             "revenue_yoy_pct": quarterly.get("revenue_yoy_pct"),
             "op_margin_pct": quarterly.get("op_margin_pct"),
             "fcf": quarterly.get("fcf"),
+            "fcf_ttm": quarterly.get("fcf_ttm"),
             "capex": quarterly.get("capex"),
         },
         "sec_consolidated": sec_snap,

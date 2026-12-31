@@ -912,13 +912,16 @@ function displayDetailedAnalysis(data) {
         const bullBlock = document.getElementById('bullCaseBlock');
         const bearBlock = document.getElementById('bearCaseBlock');
         if (fallbackList) fallbackList.innerHTML = '';
-        if (fallbackBlock) fallbackBlock.hidden = !(withheld && fallbackFacts.length);
-        if (withheld && fallbackFacts.length && fallbackList) {
-            fallbackFacts.forEach((f, index) => {
-                appendClaimLine(fallbackList, f.text, f.evidence_ids, index);
-            });
-        }
-        const showBullBear = !withheld || driverClaims.length || riskClaims.length;
+        const fbDrivers = fallbackFacts.filter((f) => f.role === 'driver');
+        const fbRisks = fallbackFacts.filter((f) => f.role === 'risk');
+        if (fallbackBlock) fallbackBlock.hidden = true;
+        if (fallbackList) fallbackList.innerHTML = '';
+        const showBullBear =
+            !withheld
+            || driverClaims.length
+            || riskClaims.length
+            || fbDrivers.length
+            || fbRisks.length;
         if (bullRow) bullRow.hidden = !showBullBear;
         if (bullBlock && !driverClaims.length && !(analysisPayload.key_factors || []).length) {
             bullBlock.hidden = withheld;
@@ -947,6 +950,10 @@ function displayDetailedAnalysis(data) {
             driverClaims.forEach((c, index) => {
                 appendClaimLine(keyFactorsList, c.text, c.evidence_ids, index);
             });
+        } else if (withheld && fbDrivers.length) {
+            fbDrivers.forEach((f, index) => {
+                appendClaimLine(keyFactorsList, f.text, f.evidence_ids, index);
+            });
         } else if (data.analysis && data.analysis.key_factors && Array.isArray(data.analysis.key_factors)) {
             data.analysis.key_factors.forEach((factor, index) => {
                 appendClaimLine(keyFactorsList, factor, [], index);
@@ -958,6 +965,10 @@ function displayDetailedAnalysis(data) {
         if (riskClaims.length) {
             riskClaims.forEach((c, index) => {
                 appendClaimLine(riskFactorsList, c.text, c.evidence_ids, index);
+            });
+        } else if (withheld && fbRisks.length) {
+            fbRisks.forEach((f, index) => {
+                appendClaimLine(riskFactorsList, f.text, f.evidence_ids, index);
             });
         } else if (data.analysis && data.analysis.risks && Array.isArray(data.analysis.risks)) {
             data.analysis.risks.forEach((risk, index) => {
@@ -989,7 +1000,14 @@ function displayDetailedAnalysis(data) {
             }
             fundamentals.push(
                 { label: 'Price to Book', value: cd.price_to_book_display || cd.price_to_book || 'N/A' },
-                { label: 'Dividend Yield', value: cd.dividend_yield_display || cd.dividend_yield || 'N/A' }
+                {
+                    label: 'Dividend Yield',
+                    value: cd.dividend_yield_display
+                        || (cd.dividend_yield === 0 || cd.dividend_yield === '0'
+                            ? 'No dividend'
+                            : cd.dividend_yield)
+                        || 'No dividend',
+                },
             );
             
             fundamentals.forEach((fundamental, index) => {
@@ -1048,7 +1066,29 @@ function displayDetailedAnalysis(data) {
                     value: qMargin != null ? qMargin : 'N/A',
                 },
                 { label: 'Revenue YoY (annual filing)', value: stmt.revenue_yoy_pct != null ? `${stmt.revenue_yoy_pct}%` : 'N/A' },
-                { label: 'EPS YoY (statements)', value: stmt.eps_yoy_pct != null ? `${stmt.eps_yoy_pct}%` : 'N/A' },
+                {
+                    label: 'EPS YoY (statements)',
+                    value: (() => {
+                        if (stmt.eps_yoy_pct == null) return 'N/A';
+                        let v = `${stmt.eps_yoy_pct}%`;
+                        if (suppressMultiples) {
+                            v += ' (GAAP filing; may include investment gains, not operating growth alone)';
+                        }
+                        return v;
+                    })(),
+                },
+                {
+                    label: 'Free cash flow (TTM)',
+                    value: q.fcf_ttm != null ? formatUsdBillions(q.fcf_ttm) : 'N/A',
+                },
+                {
+                    label: 'Free cash flow (latest quarter)',
+                    value: q.fcf != null ? formatUsdBillions(q.fcf) : 'N/A',
+                },
+                {
+                    label: 'Capex (latest quarter)',
+                    value: q.capex != null ? formatUsdBillions(q.capex) : 'N/A',
+                },
                 { label: 'Margin trend', value: stmt.margin_direction || 'N/A' },
                 { label: 'RSI (14)', value: trend.rsi_14 != null ? `${trend.rsi_14} (${trend.rsi_label || ''})` : 'N/A' },
                 { label: 'MA cross', value: humanizeTrendToken('ma_cross', trend.ma_cross) },
@@ -1766,6 +1806,16 @@ function formatDate(dateString) {
         year: 'numeric',
         timeZone: 'UTC',
     });
+}
+
+function formatUsdBillions(val) {
+    const n = Number(val);
+    if (!Number.isFinite(n)) return 'N/A';
+    const sign = n < 0 ? '-' : '';
+    const mag = Math.abs(n);
+    if (mag >= 1e9) return `${sign}$${(mag / 1e9).toFixed(1)}B`;
+    if (mag >= 1e6) return `${sign}$${(mag / 1e6).toFixed(0)}M`;
+    return `${sign}$${mag.toLocaleString()}`;
 }
 
 function formatMarketCap(marketCap) {

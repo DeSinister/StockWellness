@@ -4,6 +4,8 @@ from __future__ import annotations
 
 from typing import Any, Dict, List
 
+from .valuation_prose import _format_usd_billions
+
 
 def _cat(evidence_pack: Dict[str, Any], eid: str) -> Any:
     for row in evidence_pack.get("catalog") or []:
@@ -32,6 +34,15 @@ def build_fallback_facts(evidence_pack: Dict[str, Any]) -> List[Dict[str, Any]]:
                 "evidence_ids": ["yahoo.q.op_margin_pct"],
             }
         )
+    rev_ann = _cat(evidence_pack, "yahoo.revenue_yoy")
+    if rev_ann is not None:
+        out.append(
+            {
+                "text": f"Annual revenue grew about {rev_ann}% year over year on filed statements (Yahoo).",
+                "role": "driver",
+                "evidence_ids": ["yahoo.revenue_yoy"],
+            }
+        )
     eps_g = _cat(evidence_pack, "yahoo.eps_growth_fy_consensus")
     if eps_g is not None:
         out.append(
@@ -41,16 +52,58 @@ def build_fallback_facts(evidence_pack: Dict[str, Any]) -> List[Dict[str, Any]]:
                 "evidence_ids": ["yahoo.eps_growth_fy_consensus"],
             }
         )
-    fcf = _cat(evidence_pack, "yahoo.q.fcf")
-    if fcf is not None:
-        out.append(
-            {
-                "text": "Free cash flow in the latest quarter is in the evidence grid; compare to revenue and capex before leaning on earnings alone.",
-                "role": "risk",
-                "evidence_ids": ["yahoo.q.fcf"],
-            }
-        )
-    return out[:6]
+    fcf_ttm = _cat(evidence_pack, "yahoo.q.fcf_ttm")
+    if fcf_ttm is not None:
+        try:
+            fcf_f = float(fcf_ttm)
+        except (TypeError, ValueError):
+            fcf_f = None
+        if fcf_f is not None:
+            flow = "outflow" if fcf_f < 0 else "inflow"
+            out.append(
+                {
+                    "text": (
+                        f"Trailing four-quarter free cash flow about {_format_usd_billions(fcf_f)} "
+                        f"(net cash {flow}; Yahoo cash flow statement, not adjusted FCF)."
+                    ),
+                    "role": "risk",
+                    "evidence_ids": ["yahoo.q.fcf_ttm"],
+                }
+            )
+    else:
+        fcf = _cat(evidence_pack, "yahoo.q.fcf")
+        if fcf is not None:
+            try:
+                fcf_f = float(fcf)
+            except (TypeError, ValueError):
+                fcf_f = None
+            if fcf_f is not None:
+                flow = "outflow" if fcf_f < 0 else "inflow"
+                out.append(
+                    {
+                        "text": (
+                            f"Latest quarter free cash flow about {_format_usd_billions(fcf_f)} "
+                            f"(net cash {flow}; compare to capex in the grid)."
+                        ),
+                        "role": "risk",
+                        "evidence_ids": ["yahoo.q.fcf"],
+                    }
+                )
+    capex = _cat(evidence_pack, "yahoo.q.capex")
+    if capex is not None:
+        try:
+            cap_f = float(capex)
+        except (TypeError, ValueError):
+            cap_f = None
+        if cap_f is not None:
+            out.append(
+                {
+                    "text": f"Latest quarter capital spending about {_format_usd_billions(cap_f)} (Yahoo).",
+                    "role": "risk",
+                    "evidence_ids": ["yahoo.q.capex"],
+                }
+            )
+    return out[:8]
 
 
 def attach_fallback_facts(

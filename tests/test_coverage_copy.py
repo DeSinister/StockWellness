@@ -16,3 +16,8 @@ def test_limits_name_external_apis():
     assert "Yahoo" in text
     assert "not covered in this brief" not in text
     assert "API" in text or "feeds" in text
+
+
+def test_amzn_aws_gap():
+    text = coverage_limitations_for({"symbol": "AMZN", "sector": "Consumer Cyclical"})
+    assert "AWS" in text
