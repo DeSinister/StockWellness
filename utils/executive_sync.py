@@ -90,12 +90,20 @@ def _first_claim_text(claims: List[dict], role: str) -> str:
     return ""
 
 
-def _mentions_rating(text: str, rec: str) -> bool:
-    blob = str(text or "").upper()
-    r = rec.upper()
-    if re.search(rf"\b{r}\b", blob):
+def _collapse_ws(text: str) -> str:
+    return re.sub(r"\s+", " ", str(text or "").strip().lower())
+
+
+def _near_duplicate(a: str, b: str) -> bool:
+    na, nb = _collapse_ws(a), _collapse_ws(b)
+    if not na or not nb:
+        return False
+    if na == nb or na in nb or nb in na:
         return True
-    return f"OUR {r}" in blob or f"RATE {r}" in blob
+    shorter, longer = (na, nb) if len(na) <= len(nb) else (nb, na)
+    if len(shorter) >= 72 and longer.startswith(shorter[:72]):
+        return True
+    return False
 
 
 def attach_recommendation_tie_back(
@@ -125,18 +133,17 @@ def attach_recommendation_tie_back(
         rationale += f" Supporting case: {driver}"
     if risk:
         rationale += f" Main offset: {risk}"
-    out["recommendation_rationale"] = rationale.strip()
+    rationale = rationale.strip()
+    out["recommendation_rationale"] = rationale
 
-    lead = f"Our {rec} view (6–18 month horizon)"
-    if driver:
-        lead += f": {driver}"
-    else:
-        lead += " reflects the cited evidence below."
-    if risk:
-        lead += f" Key risk to the call: {risk}"
-
-    summary = [str(x).strip() for x in (out.get("executive_summary") or []) if str(x).strip()]
-    if not summary or not _mentions_rating(summary[0], rec):
-        summary.insert(0, lead)
+    dedupe_against = [rationale, driver, risk]
+    summary: List[str] = []
+    for line in out.get("executive_summary") or []:
+        text = str(line or "").strip()
+        if not text:
+            continue
+        if any(_near_duplicate(text, other) for other in dedupe_against if other):
+            continue
+        summary.append(text)
     out["executive_summary"] = summary[:3]
     return out

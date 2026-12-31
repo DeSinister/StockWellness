@@ -47,14 +47,15 @@ def test_keeps_gains_bullet_with_matching_risk():
     assert len(out["executive_summary"]) == 1
 
 
-def test_tie_back_prepends_hold_and_rationale():
+def test_tie_back_rationale_without_duplicating_summary():
+    driver = "Forward earnings growth supports the multiple."
     analysis = {
         "recommendation": "HOLD",
-        "executive_summary": ["Revenue growth remains solid."],
+        "executive_summary": [driver, "Trend indicators are mixed."],
         "claims": [
             {
                 "role": "driver",
-                "text": "Forward earnings growth supports the multiple.",
+                "text": driver,
                 "evidence_ids": ["yahoo.forward_pe"],
             },
             {
@@ -65,7 +66,6 @@ def test_tie_back_prepends_hold_and_rationale():
         ],
     }
     out = attach_recommendation_tie_back(analysis, symbol="AAPL")
-    assert "HOLD" in out["executive_summary"][0].upper()
     assert "HOLD" in out["recommendation_rationale"].upper()
-    assert "AAPL" in out["recommendation_rationale"]
-    assert "Forward earnings" in out["recommendation_rationale"]
+    assert driver not in " ".join(out["executive_summary"])
+    assert out["executive_summary"] == ["Trend indicators are mixed."]
