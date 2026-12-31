@@ -36,5 +36,8 @@ def test_gate_attaches_summary_on_block():
         analysis, citation_coverage=0.0, claims_before=2
     )
     assert status == "blocked"
-    assert "numbers in text did not match" in (out.get("citation_drop_summary") or "")
-    assert (out.get("no_rating") or {}).get("citation_drop_summary")
+    assert "did not match our Yahoo/SEC" in (out.get("citation_drop_summary") or "")
+    assert (out.get("no_rating") or {}).get("user_summary")
+    assert "not telling you to sell or hold" in (out.get("no_rating") or {}).get(
+        "user_summary", ""
+    )

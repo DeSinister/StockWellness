@@ -511,25 +511,20 @@ function displayRecommendation(payload) {
             if (status === 'blocked' || analysis.verdict_withheld) {
                 const nr = analysis.no_rating || {};
                 text =
-                    nr.plain_english_reason
+                    nr.user_summary
+                    || nr.plain_english_reason
                     || analysis.publish_gate_banner
-                    || 'No rating: this brief did not pass publish checks. Targets and call are hidden.';
+                    || 'We could not publish our BUY/HOLD/SELL on this brief. Yahoo consensus below is separate.';
                 const flagged = analysis.flagged_events || [];
-                if (flagged.length) {
+                if (flagged.length && !nr.user_summary) {
                     const heads = flagged
                         .map((e) => (e && e.title) || '')
                         .filter(Boolean)
                         .slice(0, 3)
                         .join(' · ');
                     if (heads) {
-                        text += ` Material headlines we expected in risks: ${heads}.`;
+                        text += ` Headlines we expected in risks: ${heads}.`;
                     }
-                }
-                const dropSum =
-                    analysis.citation_drop_summary
-                    || (nr && nr.citation_drop_summary);
-                if (dropSum) {
-                    text += ` ${dropSum}`;
                 }
             } else if (custom) {
                 text = custom;
@@ -545,7 +540,11 @@ function displayRecommendation(payload) {
             ) {
                 text = [text, analysis.citation_drop_summary].filter(Boolean).join(' ');
             }
-            if (analysis.coverage_limitations) {
+            if (
+                analysis.coverage_limitations
+                && status !== 'blocked'
+                && !analysis.verdict_withheld
+            ) {
                 text = [text, analysis.coverage_limitations].filter(Boolean).join(' ');
             }
             if (text) {

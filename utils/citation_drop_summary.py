@@ -28,25 +28,45 @@ def summarize_citation_drops(drop_log: List[Dict[str, Any]]) -> str:
 
 
 def investor_facing_drop_summary(drop_log: List[Dict[str, Any]]) -> str:
-    """Short banner copy; technical detail stays in logs."""
+    """Plain-language thesis cleanup; technical reasons stay in citation_drop_log."""
     if not drop_log:
         return ""
-    reasons = {str(d.get("reason") or "") for d in drop_log}
-    if reasons <= {
-        "multiples_suppressed_pe_ids",
-        "multiples_suppressed_pe_prose",
-    }:
-        return (
-            "Some thesis lines were removed because they cited trailing P/E or PEG while "
-            "those multiples were hidden for GAAP distortion."
-        )
-    raw = summarize_citation_drops(drop_log)
-    if not raw:
-        return ""
-    return raw.replace(
-        "P/E or PEG sources while multiples were hidden",
-        "trailing P/E citations while multiples were hidden",
-    ).replace(
-        "P/E or PEG mentioned while multiples were hidden",
-        "trailing P/E wording while multiples were hidden",
+    counts = Counter(str(d.get("reason") or "unknown") for d in drop_log)
+    parts: List[str] = []
+    pe_n = counts.get("multiples_suppressed_pe_ids", 0) + counts.get(
+        "multiples_suppressed_pe_prose", 0
     )
+    if pe_n:
+        unit = "line" if pe_n == 1 else "lines"
+        parts.append(
+            f"We removed {pe_n} thesis {unit} that used trailing P/E or PEG while those "
+            "multiples were hidden (other income may distort GAAP earnings on this name)."
+        )
+    n_num = counts.get("numeric_mismatch_vs_catalog", 0)
+    if n_num:
+        unit = "line" if n_num == 1 else "lines"
+        parts.append(
+            f"We removed {n_num} thesis {unit} whose numbers did not match our Yahoo/SEC "
+            "snapshot for the cited sources."
+        )
+    for reason, n in counts.most_common():
+        if reason in (
+            "multiples_suppressed_pe_ids",
+            "multiples_suppressed_pe_prose",
+            "numeric_mismatch_vs_catalog",
+        ):
+            continue
+        unit = "line" if n == 1 else "lines"
+        if reason == "invalid_evidence_ids":
+            parts.append(
+                f"We removed {n} thesis {unit} that pointed at sources missing from this run."
+            )
+        elif reason == "macro_id_not_in_tape":
+            parts.append(
+                f"We removed {n} thesis {unit} that cited macro headlines not in section IV."
+            )
+        elif reason == "pe_lane_citation_mismatch":
+            parts.append(
+                f"We removed {n} thesis {unit} with valuation wording that did not match the cited data."
+            )
+    return " ".join(parts)

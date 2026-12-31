@@ -10,35 +10,53 @@ from .citation_drop_summary import investor_facing_drop_summary
 BLOCK_PREFIX = "block:"
 DEGRADED_PREFIX = "degraded:"
 
-_BLOCK_PLAIN_ENGLISH = {
+_BLOCK_LEAD = {
     "leaked_internal_text": (
-        "Some text still looked like internal catalog notation after cleanup, "
-        "so our buy/hold/sell call and thesis were removed. Yahoo consensus data below is unchanged."
+        "We could not publish our BUY/HOLD/SELL because some thesis sentences still "
+        "contained internal source labels instead of clean investor wording."
     ),
     "eps_trailing_forward_gap_unexplained": (
-        "Trailing earnings and forward consensus diverged by more than the pipeline allows "
-        "without a clear reconciliation, so no rating is shown."
+        "We could not publish our rating because trailing GAAP earnings and forward "
+        "consensus diverged without a clear explanation in the thesis."
     ),
     "material_company_news_not_in_risks": (
-        "A material company headline (for example cyber, legal, or capital markets) "
-        "was not reflected in the risk section, so the call was withheld."
+        "We could not publish our rating because an important company headline "
+        "(for example legal, cyber, or financing) was missing from the risk section."
     ),
     "stale_growth_annual_without_quarterly_basis": (
-        "Growth figures relied on annual data while fresher quarterly evidence exists but "
-        "was not cited, so the rating was withheld."
+        "We could not publish our rating because growth relied on older annual figures "
+        "while fresher quarterly data was available but not cited."
     ),
-    "no_cited_claims": "No thesis claims survived the evidence citation check.",
-    "no_cited_claims_after_gate": "All thesis claims were removed because numbers or sources did not match the catalog.",
+    "no_cited_claims": (
+        "We could not publish our rating because no thesis lines passed source checks."
+    ),
+    "no_cited_claims_after_gate": (
+        "We could not publish our rating because every thesis line failed our "
+        "source or number checks after cleanup."
+    ),
     "company_news_unscreened": (
-        "Company news could not be screened this run (offline or failed feed), so no rating is shown."
+        "We could not publish our rating because company news could not be verified this run."
     ),
     "verdict_one_sided_claims": (
-        "The brief needs at least one cited bull case and one cited risk; this run did not, so no rating is shown."
+        "We could not publish our rating because the brief lacked both a cited upside "
+        "case and a cited risk."
     ),
     "macro_citation_not_in_tape": (
-        "A macro claim cited a headline id that was not in this run's filtered tape, so no rating is shown."
+        "We could not publish our rating because a macro thesis line cited headlines "
+        "not present in section IV."
+    ),
+    "gaap_eps_growth_without_consensus_framing": (
+        "We could not publish our rating because EPS growth wording mixed consensus "
+        "figures with filed GAAP without explaining the difference."
+    ),
+    "gaap_eps_growth_without_distortion_caveat": (
+        "We could not publish our rating because EPS growth used filed GAAP as a base "
+        "without noting investment-income distortion on this name."
     ),
 }
+
+
+_BLOCK_PLAIN_ENGLISH = _BLOCK_LEAD
 
 
 def _block_rule_slug(rule: str) -> str:
@@ -46,6 +64,28 @@ def _block_rule_slug(rule: str) -> str:
         return rule
     body = rule[len(BLOCK_PREFIX) :]
     return body.split(":", 1)[0]
+
+
+def compose_user_block_message(
+    block_rules: List[str],
+    drop_log: Optional[List[Dict[str, Any]]] = None,
+) -> str:
+    """Single paragraph a retail reader can understand."""
+    primary = block_rules[0] if block_rules else "block:unknown"
+    slug = _block_rule_slug(primary)
+    lead = _BLOCK_LEAD.get(
+        slug,
+        "We could not publish our BUY/HOLD/SELL because this brief failed a quality check.",
+    )
+    drop_log = drop_log or []
+    drop_text = investor_facing_drop_summary(drop_log)
+    tail = (
+        "This is not telling you to sell or hold the stock; it only means we withhold "
+        "our own call. Yahoo Street consensus below is separate third-party data."
+    )
+    if drop_text and drop_text not in lead:
+        return f"{lead} {drop_text} {tail}"
+    return f"{lead} {tail}"
 
 
 def build_no_rating_envelope(block_rules: List[str]) -> Dict[str, Any]:
@@ -253,10 +293,12 @@ def apply_publish_gate(
         if flagged_events:
             out["flagged_events"] = flagged_events[:12]
         envelope = build_no_rating_envelope(block_rules)
+        drop_log = out.get("citation_drop_log") or []
+        user_summary = compose_user_block_message(block_rules, drop_log)
+        envelope["user_summary"] = user_summary
         out["verdict_status"] = "no_rating"
         out["no_rating"] = envelope
-        banner = envelope["plain_english_reason"]
-        out["publish_gate_banner"] = banner
+        out["publish_gate_banner"] = user_summary
     elif status == "degraded":
         out.pop("no_rating", None)
         out["verdict_status"] = "rated"
@@ -280,9 +322,5 @@ def apply_publish_gate(
             nr = dict(nr)
             nr["citation_drop_summary"] = drop_summary
             out["no_rating"] = nr
-        if out.get("publish_gate_banner"):
-            out["publish_gate_banner"] = (
-                f"{out['publish_gate_banner']} {drop_summary}"
-            )
 
     return out, status
