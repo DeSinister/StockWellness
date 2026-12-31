@@ -45,7 +45,7 @@ flowchart TD
   B -->|hit same day + schema| L
 ```
 
-**Cache key:** `ticker` + **calendar day** + `schema` (`CACHE_SCHEMA`, currently `v7-grounded-18`). Bump the schema when the response shape or grounding rules change so old briefs are not reused.
+**Cache key:** `ticker` + **calendar day** + `schema` (`CACHE_SCHEMA`, currently `v7-grounded-19`). Bump the schema when the response shape or grounding rules change so old briefs are not reused.
 
 | Cache TTL | When |
 |-----------|------|
@@ -71,7 +71,7 @@ flowchart TD
 | **Claude calls** | **Two** per fresh run (book-query plan → verdict on full catalog). JSON parse retry can add **one extra call per stage** on failure; see `analysis.cost_trace.claude_calls`. |
 | **Dollar cost** | Not fixed in docs — read **`analysis.cost_trace`** on a smoke ticker (tokens per stage). Budget using Anthropic console limits/alerts. |
 | **Tavily** | Macro fetch + **at most one** issuer gap search per run. |
-| **Book RAG** | Up to **two** Lambda queries; brief still completes with Section V empty if Lambda fails. |
+| **Book RAG** | **8** Lambda queries (model + fallback themes), wide filter pool, **3** excerpts kept (`BOOK_QUERY_MAX` / `BOOK_EXCERPT_MAX` in `llm_client_lambda_api.py`); brief still completes with Section V empty if Lambda fails. |
 | **Abuse** | Optional `STOCKWELLNESS_DAILY_FRESH_CAP` (UTC day, uncached LLM runs only). `GET /stats` includes `daily_fresh_analyze`. Cache hits and preflight-withhold skips do not consume the cap. |
 | **Timeout** | Gunicorn **`--timeout 300`** in `Dockerfile` (env `TIMEOUT=120` in `env_template.txt` is not the Docker command). |
 | **Model** | `ANTHROPIC_MODEL` (default `claude-sonnet-5-6` in `utils/claude_model.py`). |
@@ -206,7 +206,7 @@ Macro stub/cache: use `macro.not_live` in the catalog; do not treat placeholder 
 | Stage | Output | Why split |
 |-------|--------|-----------|
 | **Book query pass** | `book_queries` only (no BUY/HOLD/SELL) | Cheap semantic plan for investing-book RAG; not a thesis. |
-| **Book RAG** | ≤2 Lambda queries | Principle support only — books don’t set price targets. |
+| **Book RAG** | Up to 8 Lambda queries → merge → filter/dedupe → **3** excerpts | Principle support only — books don’t set price targets. |
 | **Verdict** | Full **`prompt_text`** catalog + headlines → recommendation, **`claims[]`**, **`review_triggers[]`** | One authoritative fact surface for rating and triggers. |
 
 | Decision | Why |
@@ -266,6 +266,7 @@ Macro stub/cache: use `macro.not_live` in the catalog; do not treat placeholder 
 |----------|-----|
 | **Semantic search over six investing books on S3** | Teaches *principles* (margin of safety, etc.), not ticker-specific forecasts. |
 | **`is_junk_book_chunk` / TOC filters** | RAG was surfacing copyright pages and tables of contents. |
+| **`data/book_rag_manifest.json`** | Per-excerpt filler blocklist (ids + text fingerprints) from `scripts/build_book_rag_manifest.py`; retrieval hits in the list are dropped. |
 | **Section V hidden when `literature_visible` is false** | Empty book UI erodes trust. |
 
 Deploy details: `LAMBDA_DEPLOYMENT.md`.

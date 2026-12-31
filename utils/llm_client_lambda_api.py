@@ -24,7 +24,38 @@ from .cost_trace import CostTrace, estimate_prompt_tokens
 from .display_format import sanitize_analysis_copy, strip_em_dashes
 from .news_api import NewsAPI
 from .parse_llm_json import parse_llm_json
-from .rag_filters import filter_rag_results, is_junk_book_chunk
+from .rag_filters import is_junk_book_chunk, select_book_excerpts
+
+BOOK_QUERY_MAX = 8
+BOOK_EXCERPT_MAX = 3
+_FALLBACK_BOOK_QUERIES = (
+    "margin of safety intrinsic value price vs business value",
+    "durable competitive advantage quality business moat",
+    "portfolio risk diversification downside protection",
+    "long term investing patience market psychology discipline",
+    "earnings growth reinvestment return on capital compounding",
+    "valuation multiples price earnings free cash flow yield",
+    "balance sheet leverage debt liquidity financial distress",
+    "market efficiency indexing low cost funds fees active management",
+)
+
+
+def expand_book_queries(model_queries: List[str]) -> List[str]:
+    """Merge model queries with diversified fallbacks up to BOOK_QUERY_MAX."""
+    out: List[str] = []
+    seen: set[str] = set()
+    for raw in list(model_queries or []) + list(_FALLBACK_BOOK_QUERIES):
+        q = str(raw or "").strip()
+        if not q:
+            continue
+        key = q.lower()
+        if key in seen:
+            continue
+        seen.add(key)
+        out.append(q[:120])
+        if len(out) >= BOOK_QUERY_MAX:
+            break
+    return out
 
 logging.basicConfig(level=logging.INFO)
 logger = logging.getLogger(__name__)
@@ -59,7 +90,7 @@ def format_book_queries_block(book_queries: List[str]) -> str:
     lines = [
         "BOOK SEARCH QUERIES (RAG only — not a thesis; verdict must use EVIDENCE CATALOG):"
     ]
-    for i, q in enumerate(book_queries[:2], 1):
+    for i, q in enumerate(book_queries[:BOOK_QUERY_MAX], 1):
         lines.append(f"{i}. {q}")
     return "\n".join(lines)
 
@@ -343,14 +374,20 @@ MACRO HEADLINES:
 Return strictly JSON:
 {{
   "book_queries": [
-    "<short semantic query for valuation / margin of safety / price vs fundamentals>",
-    "<short query for business quality, moat, or risk management>"
+    "<valuation / margin of safety / price vs fundamentals>",
+    "<business quality, moat, or competitive advantage>",
+    "<risk, diversification, or downside protection>",
+    "<long-term mindset, market psychology, or patience>",
+    "<earnings, growth, reinvestment, or return on capital>",
+    "<multiples, cash flow, dividends, or shareholder returns>",
+    "<balance sheet, leverage, liquidity, or distress>",
+    "<indexing, fees, active vs passive, or market efficiency>"
   ]
 }}
 
 Rules:
-- book_queries: at most 2 strings, each under 120 characters, in English.
-- Queries should match classic investing books (valuation, quality, risk), not ticker price targets.
+- book_queries: 6–8 distinct strings, each under 120 characters, in English.
+- Cover different angles (valuation, quality, risk, behavior, growth, capital structure, passive investing); not ticker price targets.
 - Use themes from headlines and the fact lines above; do not invent numbers.
 - Do not use em dashes.
 """
@@ -359,11 +396,13 @@ Rules:
             stage="research",
             prompt=prompt,
             trace=trace,
-            max_tokens=512,
+            max_tokens=768,
             effort="low",
         )
         queries = memo.get("book_queries") or []
-        cleaned = [str(q).strip() for q in queries if str(q).strip()][:2]
+        cleaned = expand_book_queries(
+            [str(q).strip() for q in queries if str(q).strip()]
+        )
         return {
             "purpose": "book_rag_only",
             "book_queries": cleaned,
@@ -375,9 +414,10 @@ Rules:
         queries: List[str],
         trace: CostTrace,
     ) -> Tuple[List[Dict], bool]:
+        run_queries = expand_book_queries(queries)
         merged: List[Dict] = []
         api_failed = False
-        for q in queries[:2]:
+        for q in run_queries:
             raw, failed = self.search_investment_books(q)
             trace.lambda_calls += 1
             trace.rag_candidates += len(raw or [])
@@ -386,14 +426,17 @@ Rules:
                 row = dict(row)
                 row["query_used"] = q
                 merged.append(row)
-        filtered = filter_rag_results(merged, limit=2)
+        pool = max(BOOK_EXCERPT_MAX * 4, BOOK_QUERY_MAX * 2)
+        filtered = select_book_excerpts(
+            merged, excerpt_limit=BOOK_EXCERPT_MAX, pool_limit=pool
+        )
         trace.rag_kept = len(filtered)
         out = []
         for i, row in enumerate(filtered):
+            book = row.get("book_name") or row.get("book") or "Unknown"
             text = (row.get("text") or "")[:280]
-            if is_junk_book_chunk(text):
+            if is_junk_book_chunk(text, book_name=book):
                 continue
-            book = row.get("book_name") or "Unknown"
             page = row.get("page", "N/A")
             slug = re.sub(r"[^a-z0-9]+", "_", book.lower())[:40].strip("_")
             out.append(

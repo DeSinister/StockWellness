@@ -43,6 +43,15 @@ _EXERCISE_HEADING = re.compile(r"\bExercise\s+\d+:", re.I)
 _TITLE_RUN = re.compile(
     r"(?:[A-Z][a-z]+(?:'[a-z]+)?)(?:\s+(?:[A-Z][a-z]+(?:'[a-z]+)?|[&][a-z]+|[A-Z]{2,})){2,}"
 )
+_DEDICATION_OPENER = re.compile(
+    r"^\s*To\s+[A-Z][\w.\s'-]{2,80},\s*"
+    r"(professor|nobel|laureate|investment sage|economist|author)",
+    re.I,
+)
+_FRONT_MATTER_MEMOIR = re.compile(
+    r"\bwhen I was a student at\b|\bhis classic textbook\b|\bher classic textbook\b",
+    re.I,
+)
 
 
 def _looks_like_heading_stitch(text: str) -> bool:
@@ -64,14 +73,29 @@ def _looks_like_heading_stitch(text: str) -> bool:
     return False
 
 
-def is_junk_book_chunk(text: str | None) -> bool:
+def _item_book_name(item: Dict[str, Any]) -> str:
+    return str(item.get("book_name") or item.get("book") or "").strip()
+
+
+def is_junk_book_chunk(text: str | None, *, book_name: str | None = None) -> bool:
     if not text or len(text.strip()) < 80:
         return True
+    from .book_corpus import book_name_is_one_up_on_wall_street
+
+    if book_name and book_name_is_one_up_on_wall_street(book_name):
+        return False
     sample = text.strip()[:800]
     lower = sample.lower()
     for pat in _JUNK_PATTERNS:
         if pat.search(sample):
             return True
+    if _DEDICATION_OPENER.search(sample):
+        return True
+    if _FRONT_MATTER_MEMOIR.search(sample) and not re.search(
+        r"\b(margin of safety|index fund|diversif|expense ratio|p/e|earnings yield)\b",
+        lower,
+    ):
+        return True
     hits = sum(1 for phrase in _BOILERPLATE_SUBSTRINGS if phrase in lower)
     if hits >= 2:
         return True
@@ -129,21 +153,98 @@ def substantive_chunk_score(text: str) -> float:
     return _substantive_score(text or "")
 
 
+def _chunk_key(item: Dict[str, Any]) -> tuple[str, str]:
+    book = str(item.get("book_name") or item.get("book") or "unknown").strip().lower()
+    page = str(item.get("page") or "n/a").strip().lower()
+    return book, page
+
+
+def dedupe_book_hits(
+    results: List[Dict[str, Any]],
+    *,
+    limit: int | None = None,
+) -> List[Dict[str, Any]]:
+    """Keep best-ranked row per book+page (semantic search often repeats chunks)."""
+    seen: set[tuple[str, str]] = set()
+    out: List[Dict[str, Any]] = []
+    for item in results or []:
+        key = _chunk_key(item)
+        if key in seen:
+            continue
+        seen.add(key)
+        out.append(item)
+        if limit is not None and len(out) >= limit:
+            break
+    return out
+
+
 def filter_rag_results(
-    results: List[Dict[str, Any]], *, limit: int = 3, min_similarity: float = 0.34
+    results: List[Dict[str, Any]],
+    *,
+    limit: int = 3,
+    min_similarity: float = 0.34,
+    min_substantive: float = 0.42,
 ) -> List[Dict[str, Any]]:
     """Return up to `limit` substantive hits, reranked by similarity × quality."""
     ranked: List[tuple[float, Dict[str, Any]]] = []
+    from .book_corpus import is_corpus_substantive_hit
+
+    from .book_corpus import book_name_is_one_up_on_wall_street
+
     for item in results or []:
+        if not is_corpus_substantive_hit(item):
+            continue
         text = item.get("text") or ""
-        if is_junk_book_chunk(text):
+        book = _item_book_name(item)
+        one_up = book_name_is_one_up_on_wall_street(book)
+        if not one_up and is_junk_book_chunk(text, book_name=book):
             continue
         sim = float(item.get("similarity") or 0.0)
         if sim < min_similarity:
             continue
         quality = _substantive_score(text)
-        if quality < 0.42:
+        if one_up:
+            if len(text.strip()) < 80:
+                continue
+            ranked.append((sim * 0.9 + quality * 0.1, item))
+            continue
+        if quality < min_substantive:
             continue
         ranked.append((sim * 0.65 + quality * 0.35, item))
     ranked.sort(key=lambda pair: pair[0], reverse=True)
-    return [item for _, item in ranked[:limit]]
+    return dedupe_book_hits([item for _, item in ranked], limit=limit)
+
+
+def select_book_excerpts(
+    merged: List[Dict[str, Any]],
+    *,
+    excerpt_limit: int = 3,
+    pool_limit: int = 12,
+) -> List[Dict[str, Any]]:
+    """
+    Filter a wide candidate pool, dedupe, then relax thresholds if too few survive.
+    """
+    if not merged:
+        return []
+    strict = filter_rag_results(
+        merged, limit=pool_limit, min_similarity=0.34, min_substantive=0.42
+    )
+    if len(strict) >= excerpt_limit:
+        return strict[:excerpt_limit]
+    relaxed = filter_rag_results(
+        merged,
+        limit=pool_limit,
+        min_similarity=0.28,
+        min_substantive=0.36,
+    )
+    combined: List[Dict[str, Any]] = []
+    seen: set[tuple[str, str]] = set()
+    for item in strict + relaxed:
+        key = _chunk_key(item)
+        if key in seen:
+            continue
+        seen.add(key)
+        combined.append(item)
+        if len(combined) >= excerpt_limit:
+            break
+    return combined

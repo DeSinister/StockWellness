@@ -1,0 +1,4 @@
+{
+  "note": "Optional hand-added chunk ids after reading data/corpus_review/*.md. Merged at manifest build time.",
+  "filler_excerpt_ids": []
+}

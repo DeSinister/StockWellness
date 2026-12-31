@@ -158,13 +158,19 @@ def lambda_handler(event, context):
             chunk = chunks[idx]
             similarity = float(similarities[idx])
             text = chunk.get('text', '') or ''
+            if chunk.get('quality') == 'filler':
+                continue
             if _is_junk_chunk(text):
                 continue
+            page_val = chunk.get('page_number')
+            if page_val is None:
+                page_val = chunk.get('page', 0)
             result = {
                 'rank': len(results) + 1,
                 'similarity': similarity,
-                'book_name': chunk.get('book', ''),
-                'page': chunk.get('page', 0),
+                'chunk_id': chunk.get('id'),
+                'book_name': chunk.get('book_name') or chunk.get('book', ''),
+                'page': page_val,
                 'text': text[:500] + ('...' if len(text) > 500 else '')
             }
             results.append(result)
