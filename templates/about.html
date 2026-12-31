@@ -1,4 +1,5 @@
 {% extends "base.html" %}
+{% from "macros/gloss.html" import tip %}
 
 {% block title %}About | StockWellness{% endblock %}
 {% block body_class %}sw-page-about{% endblock %}
@@ -29,7 +30,8 @@
                 <p class="sw-about-lead">
                     Enter a ticker on Home and get one scrollable equity brief, not a chat. The server assembles a numbered
                     <strong>evidence catalog</strong> (Yahoo quotes and fundamentals, latest-quarter statement lines, compressed price trends,
-                    Finnhub earnings history, dated headlines, and when configured consolidated figures from the SEC EDGAR companyfacts feed),
+                    Finnhub earnings history, dated headlines, and when configured consolidated figures from the SEC
+                    {{ tip("EDGAR companyfacts", "Free SEC JSON of tagged US-GAAP totals from filings (consolidated revenue, EPS, capex, cash flow; not segment lines).") }} feed),
                     then runs two Claude stages: a research memo, then a verdict with cited bull/bear claims. Server code fills valuation prose,
                     macro wording, and “what would change the call” from the same catalog so the UI does not drift from the numbers.
                     A citation checker and publish gate can drop bad claims, warn when tape is thin, or withhold the rating entirely.
@@ -50,6 +52,7 @@
             <section class="sw-about-block" id="about-report">
                 <h2 class="sw-about-h2">What lands on the report</h2>
                 <p class="sw-about-muted">
+                    On the live report and below, <span class="sw-gloss-hint">blue dotted labels</span> open a short definition on hover, tap, or keyboard focus.
                     The valuation snapshot and share price sit at the top, then Section I (recommendation, thesis, cited claims, macro line),
                     Section II (bull/bear, trend grid, chart), company and macro news (III–IV), optional book excerpts (V), and headline URLs (VI).
                     First request often takes 60–90 seconds. Successful runs cache for about an hour (shorter when no book excerpts matched).
@@ -70,7 +73,14 @@
                         <tbody>
                             <tr>
                                 <th scope="row">Top</th>
-                                <td>Market cap, P/E, forward P/E, P/B, dividend yield (usually from Yahoo). P/E may be hidden when other income clearly distorts trailing earnings.</td>
+                                <td>
+                                    {{ tip("Market cap", "Share price times shares outstanding; a rough size label.") }},
+                                    {{ tip("P/E", "Price divided by trailing twelve-month earnings per share.") }},
+                                    {{ tip("Forward P/E", "Price divided by Yahoo +1-year consensus EPS.") }},
+                                    {{ tip("P/B", "Price divided by book value per share.") }},
+                                    {{ tip("Dividend yield", "Annual dividend per share divided by price.") }}
+                                    (usually from Yahoo). P/E may be hidden when other income clearly distorts trailing earnings.
+                                </td>
                                 <td>Yahoo Finance</td>
                             </tr>
                             <tr>
@@ -80,7 +90,7 @@
                             </tr>
                             <tr>
                                 <th scope="row">II</th>
-                                <td>Bull and bear (mirrors cited claims), quarterly and annual growth lines, RSI and moving-average cross, six-month chart</td>
+                                <td>Bull and bear (mirrors cited claims), quarterly and annual growth lines, {{ tip("RSI", "14-day momentum index from price history; context only.") }} and {{ tip("moving-average cross", "50-day vs 200-day average price relationship.") }}, six-month chart</td>
                                 <td>Claude + Yahoo/SEC catalog + computed trends</td>
                             </tr>
                             <tr>
