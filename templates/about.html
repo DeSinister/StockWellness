@@ -13,7 +13,7 @@
             <a href="#about-purpose">Overview</a>
             <a href="#about-report">The report</a>
             <a href="#about-quality">Ratings &amp; checks</a>
-            <a href="#about-pipeline">Pipeline</a>
+            <a href="#about-pipeline">How it works</a>
             <a href="#about-stack">Sources</a>
             <a href="#about-books">Book corpus</a>
         </nav>
@@ -136,10 +136,11 @@
             </section>
 
             <section class="sw-about-block" id="about-pipeline">
-                <h2 class="sw-about-h2">When you run a ticker</h2>
+                <h2 class="sw-about-h2">How a brief is built</h2>
                 <p class="sw-about-muted">
-                    Each run from the Home form loads market data and news, matches book excerpts when relevant, and builds your brief.
-                    Map the flow on a live <a href="{{ url_for('index', ticker='MSFT') }}">MSFT run</a>.
+                    Submitting a ticker on Home kicks off one end-to-end pipeline: normalize the symbol, load market data, fetch news in parallel,
+                    apply news and book cleanup, then ask Claude for structured JSON. The sections below are what curious readers see under the hood.
+                    Map it on a live <a href="{{ url_for('index', ticker='MSFT') }}">MSFT run</a>.
                 </p>
 
                 <ol class="sw-about-steps" aria-label="End-to-end request path">
@@ -173,14 +174,14 @@
                     </li>
                     <li>
                         <strong>Grounding &amp; publish</strong>
-                        <span>Final pass: match claims to sources, align macro and review triggers with the data, and apply quality rules before the report is shown.</span>
+                        <span>Server valuation prose → citation enforcement → macro/trigger harmonization → brief-quality audit → publish gate → API scrub (withhold targets when required). <code>analysis.cost_trace</code> records tokens and cache hits.</span>
                     </li>
                 </ol>
 
                 <div class="sw-about-ops-grid" aria-label="Operational notes">
                     <div class="sw-about-ops-card">
                         <p class="sw-about-ops-kicker">Parallel I/O</p>
-                        <p class="sw-about-ops-text">Quotes and news load in parallel so the brief finishes sooner.</p>
+                        <p class="sw-about-ops-text">Quotes and the news bundle fetch together so the pipeline does less waiting.</p>
                     </div>
                     <div class="sw-about-ops-card">
                         <p class="sw-about-ops-kicker">Cold start</p>
@@ -196,7 +197,7 @@
 
         <article class="sw-about-doc">
             <section class="sw-about-block" id="about-stack">
-                <h2 class="sw-about-h2">Sources and stack</h2>
+                <h2 class="sw-about-h2">Sources and stack (architecture)</h2>
                 <table class="sw-about-table">
                     <tbody>
                         <tr><th scope="row">Surface</th><td>Flask, Jinja, <code>report-ui.css</code>, Plotly charts</td></tr>
