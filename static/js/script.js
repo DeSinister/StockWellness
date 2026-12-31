@@ -590,6 +590,134 @@ function noEmDash(text) {
         .replace(/,\s*,/g, ',');
 }
 
+/** Plain-language defs for dotted labels (About + report grids). Keys: lowercase label text. */
+const FINANCIAL_TERM_DEFINITIONS = {
+    'market cap': 'Share price times shares outstanding. A rough size label, not what it would cost to buy the whole company.',
+    'p/e ratio': 'Share price divided by trailing earnings per share (last twelve months of reported EPS).',
+    'forward p/e': 'Share price divided by consensus EPS for a future fiscal year (Yahoo +1 year estimate, not necessarily the next earnings date).',
+    'price to book': 'Share price divided by book value per share from the balance sheet.',
+    'dividend yield': 'Annual dividend per share divided by share price.',
+    'p/e / peg': 'P/E and PEG are hidden when other income may distort trailing earnings; see the note under the grid.',
+    'share price': 'Latest Yahoo quote when the brief was generated.',
+    'upside to street target': 'Percent gap from spot price to the mean 12-month analyst target on Yahoo. Consensus only, not our target.',
+    'revenue yoy (latest quarter)': 'Percent change in revenue versus the same fiscal quarter one year ago.',
+    'operating margin (latest quarter)': 'Operating income divided by revenue in the latest quarter we could read from statements.',
+    'revenue yoy (annual filing)': 'Percent change in annual revenue using the last two fiscal years in filings.',
+    'eps yoy (statements)': 'Percent change in GAAP diluted EPS across the last two fiscal years in filings.',
+    'margin trend': 'Direction of operating margin across recent annual filing columns.',
+    'rsi (14)': '14-day Relative Strength Index from price history. Context only, not a forecast.',
+    'ma cross': 'Whether the 50-day average price is above or below the 200-day average.',
+    '1y return': 'Total return over the last twelve months of daily prices in our history window.',
+    'trend alignment': 'Whether short and long price trends point the same way.',
+    'peg (yahoo)': "Yahoo's PEG ratio (P/E divided by an expected long-term growth rate).",
+    'implied eps growth (peg)': 'Rough growth rate implied by trailing P/E and Yahoo PEG; not the same basis as statement EPS YoY.',
+};
+
+function glossLabelHtml(label) {
+    const raw = String(label || '');
+    const def = FINANCIAL_TERM_DEFINITIONS[raw.trim().toLowerCase()];
+    if (!def) {
+        return escapeHtml(raw);
+    }
+    return (
+        `<span class="sw-gloss" tabindex="0">` +
+        `<span class="sw-gloss-term">${escapeHtml(raw)}</span>` +
+        `<span class="sw-gloss-tip" role="tooltip">${escapeHtml(def)}</span>` +
+        `</span>`
+    );
+}
+
+function initGlossaryTooltips() {
+    const glossNodes = document.querySelectorAll('.sw-gloss');
+    if (!glossNodes.length) return;
+
+    let floater = document.getElementById('swGlossFloater');
+    if (!floater) {
+        floater = document.createElement('div');
+        floater.id = 'swGlossFloater';
+        floater.className = 'sw-gloss-floating';
+        floater.setAttribute('role', 'tooltip');
+        floater.hidden = true;
+        document.body.appendChild(floater);
+    }
+
+    let openGloss = null;
+
+    const hide = () => {
+        floater.hidden = true;
+        if (openGloss) {
+            openGloss.classList.remove('is-open');
+            openGloss = null;
+        }
+    };
+
+    const place = (gloss) => {
+        const tip = gloss.querySelector('.sw-gloss-tip');
+        if (!tip) return;
+        const text = (tip.textContent || '').trim();
+        if (!text) return;
+
+        if (openGloss && openGloss !== gloss) {
+            openGloss.classList.remove('is-open');
+        }
+        openGloss = gloss;
+        gloss.classList.add('is-open');
+
+        floater.textContent = text;
+        floater.hidden = false;
+
+        const rect = gloss.getBoundingClientRect();
+        const margin = 10;
+        const floaterRect = floater.getBoundingClientRect();
+        let top = rect.bottom + margin;
+        let left = rect.left + rect.width / 2 - floaterRect.width / 2;
+
+        left = Math.max(margin, Math.min(left, window.innerWidth - floaterRect.width - margin));
+        if (top + floaterRect.height > window.innerHeight - margin) {
+            top = rect.top - floaterRect.height - margin;
+        }
+        if (top < margin) {
+            top = margin;
+        }
+
+        floater.style.top = `${Math.round(top)}px`;
+        floater.style.left = `${Math.round(left)}px`;
+    };
+
+    glossNodes.forEach((gloss) => {
+        if (gloss.dataset.glossBound === '1') return;
+        gloss.dataset.glossBound = '1';
+        gloss.addEventListener('mouseenter', () => place(gloss));
+        gloss.addEventListener('mouseleave', hide);
+        gloss.addEventListener('focus', () => place(gloss));
+        gloss.addEventListener('blur', hide);
+        gloss.addEventListener('click', (event) => {
+            event.preventDefault();
+            if (openGloss === gloss && !floater.hidden) {
+                hide();
+            } else {
+                place(gloss);
+            }
+        });
+    });
+
+    if (!document.body.dataset.glossDismissBound) {
+        document.body.dataset.glossDismissBound = '1';
+        document.addEventListener('click', (event) => {
+            if (event.target.closest('.sw-gloss') || event.target === floater) return;
+            hide();
+        });
+        window.addEventListener(
+            'scroll',
+            () => {
+                if (!openGloss || floater.hidden) return;
+                place(openGloss);
+            },
+            { passive: true }
+        );
+    }
+}
+
 const EVIDENCE_CHIP_LABELS = {
     'yahoo.revenue_yoy': 'Yahoo · revenue YoY',
     'yahoo.eps_yoy': 'Yahoo · EPS YoY',
@@ -845,7 +973,7 @@ function displayDetailedAnalysis(data) {
                 item.className = 'fundamental-item';
                 item.innerHTML = `
                     <div class="fundamental-value">${fundamental.value}</div>
-                    <div class="fundamental-label">${fundamental.label}</div>
+                    <div class="fundamental-label">${glossLabelHtml(fundamental.label)}</div>
                 `;
                 item.style.animationDelay = `${index * 0.1}s`;
                 fundamentalsGrid.appendChild(item);
@@ -904,7 +1032,7 @@ function displayDetailedAnalysis(data) {
                 item.className = 'fundamental-item';
                 item.innerHTML = `
                     <div class="fundamental-value">${escapeHtml(String(row.value))}</div>
-                    <div class="fundamental-label">${escapeHtml(row.label)}</div>
+                    <div class="fundamental-label">${glossLabelHtml(row.label)}</div>
                 `;
                 item.style.animationDelay = `${index * 0.05}s`;
                 evidenceGrid.appendChild(item);
@@ -938,6 +1066,8 @@ function displayDetailedAnalysis(data) {
             }
         }
         
+        initGlossaryTooltips();
+
         console.log('Detailed analysis display completed successfully');
         
     } catch (error) {
@@ -1675,94 +1805,7 @@ document.head.appendChild(styleElement);
 
 function setupAboutPage() {
     setupAboutScrollSpy();
-    setupAboutGlossary();
-}
-
-function setupAboutGlossary() {
-    const glossNodes = document.querySelectorAll('.sw-gloss');
-    if (!glossNodes.length) return;
-
-    let floater = document.getElementById('swGlossFloater');
-    if (!floater) {
-        floater = document.createElement('div');
-        floater.id = 'swGlossFloater';
-        floater.className = 'sw-gloss-floating';
-        floater.setAttribute('role', 'tooltip');
-        floater.hidden = true;
-        document.body.appendChild(floater);
-    }
-
-    let openGloss = null;
-
-    const hide = () => {
-        floater.hidden = true;
-        if (openGloss) {
-            openGloss.classList.remove('is-open');
-            openGloss = null;
-        }
-    };
-
-    const place = (gloss) => {
-        const tip = gloss.querySelector('.sw-gloss-tip');
-        if (!tip) return;
-        const text = (tip.textContent || '').trim();
-        if (!text) return;
-
-        if (openGloss && openGloss !== gloss) {
-            openGloss.classList.remove('is-open');
-        }
-        openGloss = gloss;
-        gloss.classList.add('is-open');
-
-        floater.textContent = text;
-        floater.hidden = false;
-
-        const rect = gloss.getBoundingClientRect();
-        const margin = 10;
-        const floaterRect = floater.getBoundingClientRect();
-        let top = rect.bottom + margin;
-        let left = rect.left + rect.width / 2 - floaterRect.width / 2;
-
-        left = Math.max(margin, Math.min(left, window.innerWidth - floaterRect.width - margin));
-        if (top + floaterRect.height > window.innerHeight - margin) {
-            top = rect.top - floaterRect.height - margin;
-        }
-        if (top < margin) {
-            top = margin;
-        }
-
-        floater.style.top = `${Math.round(top)}px`;
-        floater.style.left = `${Math.round(left)}px`;
-    };
-
-    glossNodes.forEach((gloss) => {
-        gloss.addEventListener('mouseenter', () => place(gloss));
-        gloss.addEventListener('mouseleave', hide);
-        gloss.addEventListener('focus', () => place(gloss));
-        gloss.addEventListener('blur', hide);
-        gloss.addEventListener('click', (event) => {
-            event.preventDefault();
-            if (openGloss === gloss && !floater.hidden) {
-                hide();
-            } else {
-                place(gloss);
-            }
-        });
-    });
-
-    document.addEventListener('click', (event) => {
-        if (event.target.closest('.sw-gloss') || event.target === floater) return;
-        hide();
-    });
-
-    window.addEventListener(
-        'scroll',
-        () => {
-            if (!openGloss || floater.hidden) return;
-            place(openGloss);
-        },
-        { passive: true }
-    );
+    initGlossaryTooltips();
 }
 
 function setupAboutScrollSpy() {

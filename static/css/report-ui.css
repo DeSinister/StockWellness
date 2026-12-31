@@ -2016,6 +2016,14 @@ h1, h2, h3, .sw-brief-headline { font-family: var(--sw-serif); font-weight: 600;
     white-space: normal;
 }
 
+.fundamental-label .sw-gloss-term {
+    font-size: inherit;
+    font-weight: 600;
+    letter-spacing: inherit;
+    text-transform: inherit;
+    color: #1d4ed8;
+}
+
 /* Creator — one flat band (same family as book corpus, no nested chrome) */
 .sw-about-creator-band {
     width: 100%;
