@@ -21,6 +21,9 @@ NEWSDATA_COOLDOWN_HOURS=48
 
 # Anthropic model (optional; defaults to claude-sonnet-5-6)
 ANTHROPIC_MODEL=claude-sonnet-5-6
+# Verdict prompt: 0 = include full evidence catalog (recommended)
+# STOCKWELLNESS_VERDICT_CATALOG_MAX_CHARS=0
+# STOCKWELLNESS_VERDICT_THINKING=1
 
 # Flask Configuration
 FLASK_ENV=production

@@ -32,7 +32,7 @@
                     latest-quarter statement lines, price trends, Finnhub earnings history, dated headlines, and when available consolidated
                     figures from the SEC
                     {{ tip("EDGAR companyfacts", "Public filing data: consolidated revenue, EPS, capex, and cash flow, not segment detail.") }} feed,
-                    then turns that into a research memo and a BUY/HOLD/SELL-style verdict with cited bull and bear claims. Valuation, macro,
+                    then asks Claude twice: first for book-search queries only, then for a BUY/HOLD/SELL-style verdict grounded in the full evidence catalog with cited bull and bear claims. Valuation, macro,
                     and “what would change the call” stay aligned with the numbers on the page. Quality checks can remove unsupported claims,
                     flag thin data, or withhold the rating.
                 </p>
@@ -104,7 +104,7 @@
                             </tr>
                             <tr>
                                 <th scope="row">V</th>
-                                <td>Passages from the six-book corpus when search matches memo observations (section hidden when none qualify)</td>
+                                <td>Passages from the six-book corpus when semantic search matches the query plan (section hidden when none qualify)</td>
                                 <td>Lambda semantic search</td>
                             </tr>
                             <tr>
@@ -161,16 +161,16 @@
                         <span>Numbered catalog: price, upside, trailing and current-year vs +1y EPS/P/E, GAAP statement growth, quarterly FCF/capex/margin, earnings-distortion check, trend stats, Finnhub surprises, peers, headline IDs, and SEC consolidated revenue/EPS/capex/OCF when companyfacts loads.</span>
                     </li>
                     <li>
-                        <strong>Research memo</strong>
-                        <span>First Claude call cites evidence only (no BUY/HOLD/SELL). Optional issuer Tavily search on guidance or buyback gaps.</span>
+                        <strong>Book query plan</strong>
+                        <span>First Claude call outputs up to two semantic search strings for the investing-book corpus (no BUY/HOLD/SELL, no thesis). Issuer Tavily gap search may run earlier for guidance or buyback gaps.</span>
                     </li>
                     <li>
                         <strong>Book match</strong>
-                        <span>Up to two Lambda queries from memo observations. Section V appears only when excerpts survive filters.</span>
+                        <span>Up to two Lambda queries from that plan. Section V appears only when excerpts survive filters.</span>
                     </li>
                     <li>
                         <strong>Verdict</strong>
-                        <span>Second Claude call with cited drivers and risks, plus structured review triggers (validated metric IDs only).</span>
+                        <span>Second Claude call sees the <strong>full</strong> evidence catalog, headlines, anchor tape/FCF facts, and optional book excerpts — then outputs cited drivers/risks and review triggers (validated metric IDs only).</span>
                     </li>
                     <li>
                         <strong>Grounding &amp; publish</strong>
@@ -206,7 +206,7 @@
                         <tr><th scope="row">Company news</th><td>Finnhub</td></tr>
                         <tr><th scope="row">Macro news</th><td>Tavily (~three-week window), NewsData.io fallback; offline stub only when feeds fail</td></tr>
                         <tr><th scope="row">Book excerpts</th><td>AWS Lambda + API Gateway semantic search on six titles</td></tr>
-                        <tr><th scope="row">Synthesis</th><td>Anthropic Claude: memo JSON, then verdict JSON (two calls per fresh run)</td></tr>
+                        <tr><th scope="row">Synthesis</th><td>Anthropic Claude: book-query JSON, then verdict JSON on the full catalog (two calls per fresh run)</td></tr>
                         <tr><th scope="row">Deploy</th><td>Render + Gunicorn; cache files on disk with schema version in the key</td></tr>
                     </tbody>
                 </table>

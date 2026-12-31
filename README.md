@@ -1,6 +1,6 @@
 # StockWellness
 
-One ticker → one **grounded equity brief**: numbered evidence, a research memo, optional book excerpts, and usually a **BUY / HOLD / SELL** with cited thesis claims — or **No rating** when publish checks fail (not the same as HOLD). Educational only — not financial advice.
+One ticker → one **grounded equity brief**: a numbered **evidence catalog**, optional book excerpts, and usually a **BUY / HOLD / SELL** with cited thesis claims — or **No rating** when publish checks fail (not the same as HOLD). Educational only — not financial advice.
 
 **Limitations (read before ship or demo):** Outputs are model-generated from third-party APIs (Yahoo, Finnhub, news search, Claude). They can be wrong, stale, or incomplete. Numbers are matched to catalog IDs within tolerance; that is **not** independent verification. No personalized advice. Disclaimer also appears in the app About copy and the report UI banner when the brief is degraded or withheld.
 
@@ -34,9 +34,9 @@ flowchart TD
   C --> E[build_evidence_pack]
   D --> E
   E --> F[Optional issuer Tavily gap search]
-  F --> G[Claude: research memo JSON]
+  F --> G[Claude: book search queries JSON]
   G --> H[Lambda: up to 2 book queries]
-  H --> I[Claude: verdict JSON + review_triggers]
+  H --> I[Claude: verdict on full catalog + review_triggers]
   I --> J[enforce_citations]
   J --> K[apply_grounded_fields]
   K --> M[brief_quality audit]
@@ -45,7 +45,7 @@ flowchart TD
   B -->|hit same day + schema| L
 ```
 
-**Cache key:** `ticker` + **calendar day** + `schema` (`CACHE_SCHEMA`, currently `v7-grounded-12`). Bump the schema when the response shape or grounding rules change so old briefs are not reused.
+**Cache key:** `ticker` + **calendar day** + `schema` (`CACHE_SCHEMA`, currently `v7-grounded-18`). Bump the schema when the response shape or grounding rules change so old briefs are not reused.
 
 | Cache TTL | When |
 |-----------|------|
@@ -68,7 +68,7 @@ flowchart TD
 
 | Topic | Current behavior |
 |-------|------------------|
-| **Claude calls** | **Two** per fresh run (memo → verdict). JSON parse retry can add **one extra call per stage** on failure; see `analysis.cost_trace.claude_calls`. |
+| **Claude calls** | **Two** per fresh run (book-query plan → verdict on full catalog). JSON parse retry can add **one extra call per stage** on failure; see `analysis.cost_trace.claude_calls`. |
 | **Dollar cost** | Not fixed in docs — read **`analysis.cost_trace`** on a smoke ticker (tokens per stage). Budget using Anthropic console limits/alerts. |
 | **Tavily** | Macro fetch + **at most one** issuer gap search per run. |
 | **Book RAG** | Up to **two** Lambda queries; brief still completes with Section V empty if Lambda fails. |
@@ -85,14 +85,14 @@ flowchart TD
 |-------|------------------|-------------|
 | **Evidence pack** | Fetch and label facts with stable IDs (`yahoo.*`, `finnhub.*`, `news.*`, `trend.*`) | **Source of record for this run** (third-party feeds, not audited) |
 | **Grounded fields** | Server-built macro line, validated review triggers, `valuation_basis` | **Server-owned for consistency** |
-| **Claude** | Research memo + recommendation + **claims** with `evidence_ids` | **Synthesis only** |
+| **Claude** | (1) Book-query plan only; (2) recommendation + **claims** + **review_triggers** on full `prompt_text` | **Synthesis only** — catalog is authoritative, not a memo summary |
 | **Citation checker** | Drop claims with invalid IDs or numbers that don’t match cited evidence | **Gate before UI** |
 | **Publish gate** | Named `block:*` rules; blocked → **No rating** (not HOLD), thesis/targets stripped from API | **Gate before UI** |
 | **Quarterly catalog** | `yahoo.q.*` FCF, capex, margin, investment gains, quarter revenue YoY | **Authoritative when present** |
 
 We deliberately **do not** let the model invent macro sections or ambiguous EPS triggers when the catalog already defines the basis.
 
-Council synthesis and follow-ups: `scripts/ARCHITECTURE_COUNCIL_SYNTHESIS.md`.
+Operator-facing architecture: this README, `/about`, and `utils/llm_client_lambda_api.py` (book query → RAG → full-catalog verdict).
 
 ---
 
@@ -215,8 +215,13 @@ Macro stub/cache: use `macro.not_live` in the catalog; do not treat placeholder 
 | **`sanitize_analysis_copy` / no em dashes** | Display consistency in UI copy rules. |
 | **Issuer gap search only for `gaps.guidance` / `gaps.buyback`** | Avoid open-web spend on every ticker. |
 | **Macro headlines injected into verdict prompt** | Model must cite `news.macro.*`; macro **prose** is still server-owned (below). |
+| **Full `prompt_text` in verdict (no research memo)** | Rating and triggers read the same catalog as the UI grid; avoids “data missing” rationales while FCF/tape render below. |
+| **`compact_verdict_anchors` + `utils/data_consistency.py`** | Anchor tape/FCF in verdict prompt; scrub false missing-data and incompatible “acceleration” copy before publish. |
+| **`STOCKWELLNESS_VERDICT_CATALOG_MAX_CHARS=0`** | Default = no catalog truncation; set only for emergency caps. |
 
 **Model:** Configurable via `utils/claude_model.py` (default Sonnet-class). **Two uncached Claude calls per fresh run** unless day cache hits.
+
+**Debug payload:** `analysis.research_memo` is `{ purpose: book_rag_only, book_queries, observations: [] }` — not used as verdict input.
 
 ---
 
@@ -225,7 +230,7 @@ Macro stub/cache: use `macro.not_live` in the catalog; do not treat placeholder 
 | Field | Behavior | Why |
 |-------|----------|-----|
 | **`macro_view`** | Built from `global_news` + `global_source` | Eliminates “no macro provided” while section IV lists Fed hikes — a verifier-blocker on AAPL/MSFT. |
-| **`review_triggers`** | Validate `metric_id` ∈ `{yahoo.eps_current_year, yahoo.forward_eps, yahoo.current_price}` against catalog | Stops “EPS below 23” without naming fiscal year (+1y vs current-year). |
+| **`review_triggers`** | Validate `metric_id` ∈ `{yahoo.eps_current_year, yahoo.forward_eps, yahoo.current_price, yahoo.q.fcf, yahoo.q.capex}` against catalog; skip triggers already met | Stops “EPS below 23” without naming fiscal year; FCF triggers use catalog dollars. |
 | **`change_the_call`** | Rendered from valid triggers only | User-facing triggers match catalog numbers at generation time. |
 | **`valuation_basis`** | Snapshot object for UI/API consumers | Single struct for trailing vs current-year vs +1y P/E. |
 
@@ -282,7 +287,9 @@ Deploy details: `LAMBDA_DEPLOYMENT.md`.
 
 | Variable | Purpose |
 |----------|---------|
-| `ANTHROPIC_API_KEY` | Research memo + verdict |
+| `ANTHROPIC_API_KEY` | Book-query pass + verdict |
+| `STOCKWELLNESS_VERDICT_CATALOG_MAX_CHARS` | `0` = full evidence catalog in verdict prompt (default) |
+| `STOCKWELLNESS_VERDICT_THINKING` | `0`/`false` disables extended thinking on verdict only |
 | `FINNHUB_API_KEY` | Company news + earnings surprises + peers |
 | `TAVILY_API_KEY` | Macro search + optional issuer gap |
 | `NEW_NEWS_API_KEY` or `NEWS_API_KEY` | NewsData.io macro fallback |
@@ -314,8 +321,9 @@ Deploy details: `LAMBDA_DEPLOYMENT.md`.
 app.py                 # Flask entry, run_full_analysis, cache schema
 utils/
   evidence_pack.py     # Catalog + prompt text
+  data_consistency.py  # Verdict anchors, false-missing scrub, publish audits
   grounded_fields.py   # Macro + triggers + valuation_basis
-  llm_client_lambda_api.py
+  llm_client_lambda_api.py  # Book queries → RAG → verdict (full catalog)
   news_api.py          # Finnhub + Tavily + fallbacks
   citation_check.py
   stock_api.py
