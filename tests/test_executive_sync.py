@@ -8,7 +8,10 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
 
-from utils.executive_sync import harmonize_executive_summary
+from utils.executive_sync import (
+    attach_recommendation_tie_back,
+    harmonize_executive_summary,
+)
 
 
 def test_drops_gains_bullet_without_risk():
@@ -42,3 +45,27 @@ def test_keeps_gains_bullet_with_matching_risk():
     }
     out = harmonize_executive_summary(analysis)
     assert len(out["executive_summary"]) == 1
+
+
+def test_tie_back_prepends_hold_and_rationale():
+    analysis = {
+        "recommendation": "HOLD",
+        "executive_summary": ["Revenue growth remains solid."],
+        "claims": [
+            {
+                "role": "driver",
+                "text": "Forward earnings growth supports the multiple.",
+                "evidence_ids": ["yahoo.forward_pe"],
+            },
+            {
+                "role": "risk",
+                "text": "Macro headlines flag higher rates.",
+                "evidence_ids": ["news.macro.0"],
+            },
+        ],
+    }
+    out = attach_recommendation_tie_back(analysis, symbol="AAPL")
+    assert "HOLD" in out["executive_summary"][0].upper()
+    assert "HOLD" in out["recommendation_rationale"].upper()
+    assert "AAPL" in out["recommendation_rationale"]
+    assert "Forward earnings" in out["recommendation_rationale"]

@@ -136,6 +136,7 @@ def strip_unpublished_verdict(analysis: Dict[str, Any]) -> Dict[str, Any]:
         "No rating: this brief did not pass publish checks. "
         "Fundamentals and news sections may still be useful for research."
     ]
+    out.pop("recommendation_rationale", None)
     out["key_factors"] = []
     out["risks"] = []
     for field in (

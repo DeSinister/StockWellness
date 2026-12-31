@@ -792,6 +792,11 @@ h1, h2, h3, .sw-brief-headline { font-family: var(--sw-serif); font-weight: 600;
 
 .sw-verdict-summary li { margin: 0 0 0.5rem; }
 
+.sw-verdict-rationale {
+    border-left: 3px solid var(--sw-accent, #2563eb);
+    padding-left: 0.85rem;
+}
+
 .sw-verdict-block {
     margin: 0 0 1rem;
     padding: 0 0 1rem;

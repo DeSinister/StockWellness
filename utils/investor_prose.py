@@ -82,6 +82,7 @@ def polish_analysis_for_investors(analysis: Dict[str, Any]) -> Dict[str, Any]:
         "change_the_call",
         "publish_gate_banner",
         "literature_note",
+        "recommendation_rationale",
     ):
         if out.get(key):
             out[key] = polish_investor_sentence(str(out[key]))

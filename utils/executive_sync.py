@@ -74,3 +74,69 @@ def harmonize_executive_summary(analysis: Dict[str, Any]) -> Dict[str, Any]:
         warnings.append(f"degraded:exec_summary_dropped_{dropped}_ungrounded_risk_bullets")
         out["brief_quality_warnings"] = warnings
     return out
+
+
+_VALID_REC = frozenset({"BUY", "HOLD", "SELL"})
+
+
+def _first_claim_text(claims: List[dict], role: str) -> str:
+    want = role.lower()
+    for row in claims:
+        if str(row.get("role") or "").lower() != want:
+            continue
+        text = str(row.get("text") or "").strip()
+        if text:
+            return text
+    return ""
+
+
+def _mentions_rating(text: str, rec: str) -> bool:
+    blob = str(text or "").upper()
+    r = rec.upper()
+    if re.search(rf"\b{r}\b", blob):
+        return True
+    return f"OUR {r}" in blob or f"RATE {r}" in blob
+
+
+def attach_recommendation_tie_back(
+    analysis: Dict[str, Any],
+    *,
+    symbol: str = "",
+) -> Dict[str, Any]:
+    """
+    Link BUY/HOLD/SELL to cited driver/risk claims in prose users can search and skim.
+    """
+    out = dict(analysis)
+    if out.get("verdict_withheld"):
+        out.pop("recommendation_rationale", None)
+        return out
+    rec = (out.get("recommendation") or "").upper().strip()
+    if rec not in _VALID_REC:
+        return out
+
+    claims = out.get("claims") or []
+    driver = _first_claim_text(claims, "driver")
+    risk = _first_claim_text(claims, "risk")
+    sym = (symbol or "").strip().upper()
+    name = f"{sym} " if sym else ""
+
+    rationale = f"Our {rec} rating on {name}rests on cited fundamentals and headlines."
+    if driver:
+        rationale += f" Supporting case: {driver}"
+    if risk:
+        rationale += f" Main offset: {risk}"
+    out["recommendation_rationale"] = rationale.strip()
+
+    lead = f"Our {rec} view (6–18 month horizon)"
+    if driver:
+        lead += f": {driver}"
+    else:
+        lead += " reflects the cited evidence below."
+    if risk:
+        lead += f" Key risk to the call: {risk}"
+
+    summary = [str(x).strip() for x in (out.get("executive_summary") or []) if str(x).strip()]
+    if not summary or not _mentions_rating(summary[0], rec):
+        summary.insert(0, lead)
+    out["executive_summary"] = summary[:3]
+    return out
